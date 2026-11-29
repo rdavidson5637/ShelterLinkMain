@@ -9,6 +9,8 @@ const { notifyOnOpportunityCreate } = require('../jobs/opportunityMatchDigest');
 const { isStaffOrAdmin } = require('../middleware/auth');
 const { notifyUrgentCover } = require('../utils/notify');
 const Vetting = require('../models/Vetting');
+const { firstClosedDay, markClosedShifts } = require('./closureController');
+const { formatDay } = require('../utils/closureDates');
 
 const REQUIRED_FIELDS = ['title', 'description', 'location', 'start_date', 'end_date'];
 const VALID_RECURRENCE_RULES = new Set(['none', 'daily', 'weekly']);
@@ -36,29 +38,38 @@ function normalizeAnimalIds(body = {}) {
 
 async function applyQualificationIds(opportunityIds, qualificationIds) {
   if (qualificationIds == null) return;
-  const ids = Array.isArray(opportunityIds) ? opportunityIds : [opportunityIds];
-  for (const opportunityId of ids) {
-    if (!opportunityId) continue;
-    await Qualification.setRequiredForOpportunity(opportunityId, qualificationIds);
+  const ids = (Array.isArray(opportunityIds) ? opportunityIds : [opportunityIds])
+    .filter(Boolean);
+  if (!ids.length) return;
+  if (ids.length === 1) {
+    await Qualification.setRequiredForOpportunity(ids[0], qualificationIds);
+    return;
   }
+  await Qualification.setRequiredForOpportunities(ids, qualificationIds);
 }
 
 async function applyTagIds(opportunityIds, tagIds) {
   if (tagIds == null) return;
-  const ids = Array.isArray(opportunityIds) ? opportunityIds : [opportunityIds];
-  for (const opportunityId of ids) {
-    if (!opportunityId) continue;
-    await Tag.setOpportunityTags(opportunityId, tagIds);
+  const ids = (Array.isArray(opportunityIds) ? opportunityIds : [opportunityIds])
+    .filter(Boolean);
+  if (!ids.length) return;
+  if (ids.length === 1) {
+    await Tag.setOpportunityTags(ids[0], tagIds);
+    return;
   }
+  await Tag.setOpportunityTagsForMany(ids, tagIds);
 }
 
 async function applyAnimalIds(opportunityIds, animalIds) {
   if (animalIds == null) return;
-  const ids = Array.isArray(opportunityIds) ? opportunityIds : [opportunityIds];
-  for (const opportunityId of ids) {
-    if (!opportunityId) continue;
-    await Animal.setOpportunityAnimals(opportunityId, animalIds);
+  const ids = (Array.isArray(opportunityIds) ? opportunityIds : [opportunityIds])
+    .filter(Boolean);
+  if (!ids.length) return;
+  if (ids.length === 1) {
+    await Animal.setOpportunityAnimals(ids[0], animalIds);
+    return;
   }
+  await Animal.setOpportunityAnimalsForMany(ids, animalIds);
 }
 
 async function withExtras(opportunityOrList) {
@@ -100,6 +111,35 @@ function toDateOnly(value) {
   return String(value).slice(0, 10);
 }
 
+function addDays(day, days) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Start days for every shift a create request would make (SL-LATER-30). */
+function plannedStartDays(startDate, rule, until) {
+  const first = toDateOnly(startDate);
+  if (!first) return [];
+  if (rule === 'none') return [first];
+  const offsets = Opportunity.buildOccurrenceOffsets(rule, startDate, until);
+  return [first, ...offsets.map((offset) => addDays(first, offset))];
+}
+
+/** 409 body when a requested shift lands on a closed day, else null. */
+async function closedDayRefusal(startDays, { repeating = false } = {}) {
+  const hit = await firstClosedDay(startDays);
+  if (!hit) return null;
+  const error = repeating
+    ? `This repeating shift would land on ${formatDay(hit.day)}, when the shelter is closed (${hit.closure.reason}). Change the dates or end the series before the closure.`
+    : hit.message;
+  return {
+    error,
+    closed_date: hit.day,
+    closure: { starts_on: hit.closure.starts_on, ends_on: hit.closure.ends_on, reason: hit.closure.reason },
+  };
+}
+
 async function createOpportunity(req, res) {
   try {
     if (!isAdmin(req)) {
@@ -134,6 +174,14 @@ async function createOpportunity(req, res) {
           error: 'recurrence_until must be after the start date',
         });
       }
+    }
+
+    const refusal = await closedDayRefusal(
+      plannedStartDays(start_date, recurrence_rule, recurrence_until),
+      { repeating: recurrence_rule !== 'none' }
+    );
+    if (refusal) {
+      return res.status(409).json(refusal);
     }
 
     const created_by = req.session.userId;
@@ -203,8 +251,9 @@ function stripAdminFields(opportunity, isAdminUser) {
   const copy = { ...opportunity };
   delete copy.check_in_code;
   delete copy.activity_notes;
-  // Volunteers browsing open shifts see animals without internal notes;
-  // handling_notes stay visible — they are safety-critical for the shift.
+  // Volunteer-safe animal fields only (SL-DAY-19). Staff-only `notes`
+  // (medication / internal) are never included. handling_notes stay visible
+  // so volunteers know safety instructions before and on a shift.
   if (Array.isArray(copy.animals)) {
     copy.animals = copy.animals.map((a) => ({
       id: a.id,
@@ -213,7 +262,7 @@ function stripAdminFields(opportunity, isAdminUser) {
       breed: a.breed,
       status: a.status,
       photo_filename: a.photo_filename,
-      handling_notes: a.handling_notes,
+      handling_notes: a.handling_notes || null,
       requires_qualification_id: a.requires_qualification_id,
       requires_qualification_name: a.requires_qualification_name,
     }));
@@ -240,7 +289,7 @@ async function getAllOpportunities(req, res) {
     if (!admin) {
       opportunities = excludeTestOpportunities(opportunities);
     }
-    let enriched = await withExtras(opportunities);
+    let enriched = await markClosedShifts(await withExtras(opportunities));
 
     const tagFilter = req.query?.tag || req.query?.tag_id || req.query?.tagId;
     if (tagFilter) {
@@ -309,6 +358,17 @@ async function updateOpportunity(req, res) {
       return res.status(404).json({ error: 'Opportunity not found' });
     }
 
+    // Moving a shift onto a closed day is refused like creating one there.
+    if (
+      req.body.start_date
+      && toDateOnly(req.body.start_date) !== toDateOnly(existing.start_date)
+    ) {
+      const refusal = await closedDayRefusal([req.body.start_date]);
+      if (refusal) {
+        return res.status(409).json(refusal);
+      }
+    }
+
     const previousMax = Number(existing.max_volunteers);
     const updateBody = { ...(req.body || {}) };
     if (
@@ -348,13 +408,13 @@ async function updateOpportunity(req, res) {
       (!Number.isFinite(previousMax) || previousMax <= 0 || newMax > previousMax);
 
     if (maxIncreased) {
-      const { promoteOldestWaitlisted } = require('./applicationController');
+      const { fillFromWaitlist } = require('./applicationController');
       const capacity = await Opportunity.getCurrentCapacity(id);
       if (capacity < newMax) {
         if (opportunity.status === 'closed') {
           await Opportunity.updateStatus(id, 'open');
         }
-        await promoteOldestWaitlisted(id);
+        await fillFromWaitlist(id);
       }
     }
 
@@ -466,6 +526,24 @@ async function flagOpportunityUrgent(req, res) {
       });
     }
 
+    // Replica-safe claim for this UTC day. The opportunity row update is the
+    // longer 24h lock; this stops concurrent clicks in the same second.
+    const { claimJobRun } = require('../utils/jobLog');
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const claimed = await claimJobRun('urgentCoverBroadcast', `opp:${id}:${dayKey}`);
+    if (!claimed) {
+      return res.status(429).json({
+        error: 'Urgent cover was already broadcast in the last 24 hours',
+      });
+    }
+
+    const flagged = await Opportunity.flagUrgentIfAllowed(id);
+    if (!flagged) {
+      return res.status(429).json({
+        error: 'Urgent cover was already broadcast in the last 24 hours',
+      });
+    }
+
     const recipients = await Opportunity.resolveUrgentCoverRecipients(id, { limit: 200 });
     const whenLabel = String(opportunity.start_date || '').slice(0, 10);
     const subject = `Cover needed: ${opportunity.title || 'shift'}${whenLabel ? ` ${whenLabel}` : ''}`;
@@ -479,7 +557,6 @@ async function flagOpportunityUrgent(req, res) {
     const { sent, failed } = delivery.email;
     const pushResult = delivery.push;
 
-    const flagged = await Opportunity.flagUrgent(id);
     await AdminMessage.createMessageLog({
       adminId: req.session.userId,
       subject,
@@ -494,6 +571,8 @@ async function flagOpportunityUrgent(req, res) {
       sent,
       failed,
       push: pushResult,
+      skippedQuiet: delivery.skippedQuiet || 0,
+      skippedPref: delivery.skippedPref || 0,
     });
   } catch (error) {
     console.error('[Opportunity] flagOpportunityUrgent error:', error.message);

@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Provide a reference - ShelterLink</title>
     <meta name="robots" content="noindex" />
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
   <body>
@@ -35,17 +35,17 @@
       <form id="referenceForm" hidden>
         <fieldset>
           <legend>Is this person suitable to volunteer with animals and the public?</legend>
-          <label>
-            <input type="radio" name="is_suitable" value="1" required />
-            Yes — suitable
+          <label for="isSuitableYes">
+            <input type="radio" id="isSuitableYes" name="is_suitable" value="1" required />
+            Yes - suitable
           </label>
-          <label>
-            <input type="radio" name="is_suitable" value="0" />
-            No — not suitable
+          <label for="isSuitableNo">
+            <input type="radio" id="isSuitableNo" name="is_suitable" value="0" />
+            No - not suitable
           </label>
         </fieldset>
         <label for="comments">
-          Comments (confidential — not shared with the volunteer)
+          Comments (confidential - not shared with the volunteer)
           <textarea id="comments" name="comments" rows="5" maxlength="5000"></textarea>
         </label>
         <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">

@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Morning staff guide - ShelterLink</title>
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
   <body>
@@ -31,25 +31,36 @@
     <main id="main" class="container dashboard-layout">
       <aside id="admin-nav" class="sidebar-nav"></aside>
       <div class="dashboard-main">
-        <section>
+        <section class="page-lede">
           <h1>Morning ops guide</h1>
           <p>A short checklist for opening the volunteer day at <span data-shelter-name>this shelter</span>.</p>
+          <p class="page-lede-meta">
+            <a href="/pages/admin/help/index.html">Staff how-tos for common jobs</a>
+          </p>
         </section>
 
         <section>
           <ol style="display:grid; gap:1.25rem; padding-left:1.25rem;">
             <li>
-              <strong>Day sheet</strong> — Open today’s roster, note gaps, and print or share with reception.
+              <strong>Day sheet</strong> - Open today’s roster, note gaps, and print or share with reception.
               <p><a href="/pages/admin/day-sheet.html">Open day sheet</a>
                 · <a href="/pages/admin/week-sheet.html">Open week sheet</a></p>
             </li>
             <li>
-              <strong>Check-ins</strong> — Confirm expected arrivals and kiosk / code check-in for first shifts.
+              <strong>Sign-in sheet</strong> - When the kiosk is down, print a paper sheet with time in, time out, and signature columns.
+              <p><a href="/pages/admin/sign-in-sheet.html">Open sign-in sheet</a></p>
+            </li>
+            <li>
+              <strong>Check-ins</strong> - Confirm expected arrivals and kiosk / code check-in for first shifts.
               <p>Use the day sheet check-in status, or the tablet kiosk at reception.</p>
             </li>
             <li>
               <strong>Urgent cover</strong> — If a shift is understaffed, flag urgent cover from Opportunities so matching volunteers get email (and push when enabled).
               <p><a href="/pages/admin/opportunities.html">Manage opportunities</a></p>
+            </li>
+            <li>
+              <strong>Usual availability</strong> — On the week sheet, short-staffed shifts list volunteers who marked that day and part of day. Email one person only when you click.
+              <p><a href="/pages/admin/week-sheet.html">Open week sheet</a></p>
             </li>
             <li>
               <strong>Animals</strong> — Review residents on today’s shifts and any handling notes before volunteers arrive.
@@ -72,8 +83,12 @@
               </p>
             </li>
             <li>
-              <strong>Checks expiring soon.</strong> Clear background checks ending in the next 60 days are on the staff home. The list shows name, type, status, and date.
-              <p><a href="/pages/admin/dashboard.html">Staff home</a></p>
+              <strong>Checks and documents expiring soon.</strong> Clear background checks ending in the next 60 days are on the staff home. The Expiring soon page lists checks, uploaded documents, and qualifications in the next 30 days, with an optional email reminder.
+              <p>
+                <a href="/pages/admin/dashboard.html">Staff home</a>
+                ·
+                <a href="/pages/admin/expiry-dashboard.html">Expiring soon</a>
+              </p>
             </li>
           </ol>
         </section>

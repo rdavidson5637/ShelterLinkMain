@@ -136,6 +136,8 @@ async function resetServiceDatabase() {
        WHERE datname = 'shelterlink_tenant_test' AND pid <> pg_backend_pid()`
     );
     await client.query('DROP DATABASE IF EXISTS shelterlink_tenant_test');
+    await client.query('DROP ROLE IF EXISTS shelterlink_app');
+    await client.query('DROP ROLE IF EXISTS shelterlink_platform');
     await client.query('DROP ROLE IF EXISTS shelterlink_tenant');
     await client.query('CREATE DATABASE shelterlink_tenant_test');
   });
@@ -149,6 +151,8 @@ async function dropServiceDatabase() {
        WHERE datname = 'shelterlink_tenant_test' AND pid <> pg_backend_pid()`
     );
     await client.query('DROP DATABASE IF EXISTS shelterlink_tenant_test');
+    await client.query('DROP ROLE IF EXISTS shelterlink_app');
+    await client.query('DROP ROLE IF EXISTS shelterlink_platform');
     await client.query('DROP ROLE IF EXISTS shelterlink_tenant');
   });
 }
@@ -157,16 +161,25 @@ async function applySchema(admin) {
   const schema = fs.readFileSync(path.join(ROOT, 'database', 'schema.pg.sql'), 'utf8');
   const tenancy = fs.readFileSync(path.join(ROOT, 'database', '033_add_shelters.pg.sql'), 'utf8');
   const selfServe = fs.readFileSync(path.join(ROOT, 'database', '036_self_serve_shelters.pg.sql'), 'utf8');
+  const appRoles = fs.readFileSync(path.join(ROOT, 'database', '062_app_roles_no_bypass.pg.sql'), 'utf8');
+  const volunteerShiftNotes = fs.readFileSync(
+    path.join(ROOT, 'database', '068_volunteer_shift_notes.pg.sql'),
+    'utf8'
+  );
   await admin.query(schema);
   const { applySql } = require('../scripts/applySql');
   await applySql(admin, tenancy);
   await applySql(admin, selfServe);
+  await applySql(admin, appRoles);
+  await applySql(admin, volunteerShiftNotes);
 }
 
 async function seed(admin) {
   const passwordHash = bcrypt.hashSync('Password1', 4);
   const resetHash = crypto.createHash('sha256').update(RESET_TOKEN).digest('hex');
   const referenceHash = crypto.createHash('sha256').update(REFERENCE_TOKEN).digest('hex');
+  const icalHashA = crypto.createHash('sha256').update(ICAL_A).digest('hex');
+  const icalHashAdmin = crypto.createHash('sha256').update('a'.repeat(64)).digest('hex');
 
   await admin.query(
     `INSERT INTO shelters (id, name, slug) VALUES (2, 'Second Shelter', 'second')`
@@ -179,7 +192,7 @@ async function seed(admin) {
      (2, 'Ann', 'MarkerA', 'Ann MarkerA', 'a.volunteer@example.test', $1, 'volunteer', 1, $4, $2, '2099-12-01'),
      (3, 'Bea', 'Other', 'Bea Other', 'b.admin@example.test', $1, 'admin', 2, NULL, NULL, NULL),
      (4, 'Ben', 'Other', 'Ben Other', 'b.volunteer@example.test', $1, 'volunteer', 2, NULL, NULL, NULL)`,
-    [passwordHash, resetHash, 'a'.repeat(64), ICAL_A]
+    [passwordHash, resetHash, icalHashAdmin, icalHashA]
   );
   await admin.query(`
     INSERT INTO volunteer_profiles (user_id, address, approved, shelter_id) VALUES
@@ -197,6 +210,18 @@ async function seed(admin) {
     INSERT INTO applications (
       application_id, user_id, opportunity_id, status, notes, shelter_id
     ) VALUES (1, 2, 1, 'accepted', 'MarkerA', 1);
+    -- A past shelter A shift with a no-show, so attendance counts are non-zero
+    -- for shelter A and must stay invisible to shelter B (SL-LATER-34).
+    INSERT INTO opportunities (
+      opportunity_id, title, description, location, start_date, end_date, max_volunteers,
+      status, created_by, check_in_code, shelter_id
+    ) VALUES (
+      2, 'MarkerA past shift', 'MarkerA', 'Yard', NOW() - INTERVAL '30 days',
+      NOW() - INTERVAL '30 days' + INTERVAL '2 hours', 4, 'closed', 1, 'ABC124', 1
+    );
+    INSERT INTO applications (
+      application_id, user_id, opportunity_id, status, no_show, notes, shelter_id
+    ) VALUES (2, 2, 2, 'accepted', 1, 'MarkerA', 1);
     INSERT INTO shift_feedback (id, application_id, rating, comment, shelter_id)
       VALUES (1, 1, 3, 'MarkerA', 1);
     INSERT INTO swap_requests (id, application_id, status, claim_token, waitlist_offered_to_user_id, shelter_id)
@@ -261,6 +286,9 @@ async function seed(admin) {
       VALUES (1, '2099-06-01 10:00:00', 1);
     INSERT INTO shift_notes (id, opportunity_id, author_id, body, shelter_id)
       VALUES (1, 1, 1, 'MarkerA', 1);
+    INSERT INTO volunteer_shift_notes (
+      id, application_id, user_id, opportunity_id, body, shelter_id
+    ) VALUES (1, 1, 2, 1, 'MarkerA', 1);
     INSERT INTO certificates (id, user_id, code, shelter_id)
       VALUES (1, 2, 'MARKERACODE1', 1);
     INSERT INTO volunteer_references (
@@ -274,6 +302,8 @@ async function seed(admin) {
       VALUES (1, 2, 'https://push.example.test/MarkerA', 'key', 'auth', 1);
     INSERT INTO opportunity_templates (id, name, payload_json, created_by, shelter_id)
       VALUES (1, 'MarkerA template', '{}', 1, 1);
+    INSERT INTO shelter_closures (id, starts_on, ends_on, reason, created_by, shelter_id)
+      VALUES (1, '2099-12-24', '2099-12-26', 'MarkerA closure', 1, 1);
   `);
 
   const sequences = [
@@ -308,11 +338,13 @@ async function seed(admin) {
     ['message_threads', 'id'],
     ['messages', 'id'],
     ['shift_notes', 'id'],
+    ['volunteer_shift_notes', 'id'],
     ['certificates', 'id'],
     ['volunteer_references', 'id'],
     ['background_checks', 'id'],
     ['push_subscriptions', 'id'],
     ['opportunity_templates', 'id'],
+    ['shelter_closures', 'id'],
   ];
   for (const [table, column] of sequences) {
     if (!/^[a-z_]+$/.test(table) || !/^[a-z_]+$/.test(column)) {
@@ -367,6 +399,74 @@ async function assertRls(admin) {
     if (users.rows[0].n !== 2) {
       throw new Error(`RLS user count for shelter 2 was ${users.rows[0].n}, expected 2`);
     }
+  } finally {
+    await admin.query('ROLLBACK');
+  }
+}
+
+// Database-level fail-closed: the default app role, used when applyTenant is
+// skipped or no shelter context is set, cannot read or write tenant rows.
+async function assertAppRoleBlocked(admin) {
+  await admin.query('BEGIN');
+  try {
+    await admin.query('SET LOCAL ROLE shelterlink_app');
+    for (const table of ['opportunities', 'applications', 'animals', 'volunteer_hours', 'users']) {
+      await admin.query('SAVEPOINT app_role_read');
+      try {
+        const result = await admin.query(`SELECT count(*)::int AS n FROM ${table}`);
+        await admin.query('RELEASE SAVEPOINT app_role_read');
+        if (result.rows[0].n !== 0) {
+          throw new Error(`shelterlink_app could read ${result.rows[0].n} rows from ${table} without applyTenant`);
+        }
+      } catch (err) {
+        await admin.query('ROLLBACK TO SAVEPOINT app_role_read');
+        if (err.code !== '42501') throw err;
+      }
+    }
+    await admin.query('SAVEPOINT app_role_write');
+    let writeBlocked = false;
+    try {
+      await admin.query(
+        `INSERT INTO opportunities (
+           title, description, location, start_date, end_date, max_volunteers, status, created_by, shelter_id
+         ) VALUES ('leak', 'leak', 'Yard', '2099-01-01', '2099-01-01', 1, 'open', 1, 1)`
+      );
+    } catch (err) {
+      writeBlocked = true;
+      await admin.query('ROLLBACK TO SAVEPOINT app_role_write');
+    }
+    if (!writeBlocked) {
+      throw new Error('shelterlink_app was allowed to insert a tenant opportunity without applyTenant');
+    }
+  } finally {
+    await admin.query('ROLLBACK');
+  }
+}
+
+async function assertPlatformLoginAndSession(admin) {
+  await admin.query('BEGIN');
+  try {
+    await admin.query('SET LOCAL ROLE shelterlink_platform');
+    const users = await admin.query(
+      `SELECT email FROM users WHERE email = 'b.admin@example.test'`
+    );
+    if (users.rows.length !== 1) {
+      throw new Error(`platform login lookup returned ${users.rows.length} rows`);
+    }
+  } finally {
+    await admin.query('ROLLBACK');
+  }
+  await admin.query('BEGIN');
+  try {
+    await admin.query('SET LOCAL ROLE shelterlink_app');
+    await admin.query(
+      `INSERT INTO session (sid, sess, expire) VALUES ('rls-app-test', '{"userId":"4"}', '2099-01-01 00:00:00')`
+    );
+    const rows = await admin.query(`SELECT sid FROM session WHERE sid = 'rls-app-test'`);
+    if (rows.rows.length !== 1) {
+      throw new Error('shelterlink_app could not read a session row it just wrote');
+    }
+    await admin.query(`DELETE FROM session WHERE sid = 'rls-app-test'`);
   } finally {
     await admin.query('ROLLBACK');
   }
@@ -428,22 +528,31 @@ function cases(feedbackToken) {
     own('GET', '/api/auth/me'),
     own('GET', '/api/volunteer/profile'),
     own('GET', '/api/volunteer/badges'),
+    own('GET', '/api/volunteer/hours-statement?startDate=2026-01-01&endDate=2026-12-31'),
     own('GET', '/api/opportunities'),
     own('GET', '/api/applications'),
     own('GET', '/api/applications/my-applications'),
+    own('GET', '/api/applications/no-shows'),
     own('GET', '/api/hours/my-hours'),
     own('GET', '/api/hours/pending'),
     own('GET', '/api/admin/day-sheet?date=2099-06-01'),
     own('GET', '/api/admin/week-sheet'),
     own('GET', '/api/admin/week-sheet.ics'),
+    own('GET', '/api/admin/this-week'),
+    own('GET', '/api/admin/milestones'),
+    own('GET', '/api/admin/expiry-dashboard'),
+    own('GET', '/api/admin/week-sheet/copy-preview?source_week=2099-06-01&target_week=2099-06-08'),
     own('GET', '/api/admin/stats'),
     own('GET', '/api/admin/stats/leaderboard'),
     own('GET', '/api/admin/volunteers'),
     own('GET', '/api/admin/messages'),
     own('GET', '/api/admin/audit-log'),
+    own('GET', '/api/admin/audit-log.csv'),
     own('GET', '/api/export/volunteers'),
     own('GET', '/api/export/hours'),
     own('GET', '/api/export/community-service'),
+    own('GET', '/api/admin/reports/newsletter-audience.csv'),
+    own('GET', '/api/admin/reports/newsletter-sync'),
     own('GET', '/api/public/opportunities'),
     own('GET', '/api/public/opportunities.ics'),
     own('GET', '/api/stats/me'),
@@ -455,9 +564,12 @@ function cases(feedbackToken) {
     own('GET', '/api/tags'),
     own('GET', '/api/feedback/admin'),
     own('GET', '/api/feedback/my-past-shifts'),
+    own('GET', '/api/volunteer-shift-notes/mine'),
     own('GET', '/api/group-bookings'),
     own('GET', '/api/animals'),
     own('GET', '/api/animals/me/helped'),
+    own('GET', '/api/animals/care-gaps'),
+    own('GET', '/api/animals/care-gaps?days=1'),
     own('GET', '/api/fosters/requests'),
     own('GET', '/api/fosters/placements'),
     own('GET', '/api/fosters/my-placements'),
@@ -484,6 +596,7 @@ function cases(feedbackToken) {
     deny('GET', '/api/applications/1/ics'),
     deny('PUT', '/api/applications/1', { status: 'rejected' }),
     deny('PATCH', '/api/applications/1/no-show'),
+    deny('PATCH', '/api/applications/1/no-show/contacted', { send_email: false }),
     deny('POST', '/api/applications/1/check-in', { code: 'ABC123' }),
     deny('POST', '/api/applications/1/check-out', { code: 'ABC123' }),
     deny('DELETE', '/api/applications/1'),
@@ -495,6 +608,19 @@ function cases(feedbackToken) {
     deny('PUT', '/api/hours/1/approve'),
     deny('POST', '/api/hours', { opportunityId: 1, date: '2020-01-01', hours: 1 }),
     deny('GET', '/api/admin/volunteers/2'),
+    deny('GET', '/api/admin/volunteers/2/reliability'),
+    deny('GET', '/api/admin/volunteers/2/milestones'),
+    deny('POST', '/api/admin/volunteers/2/milestones/anniversary_1y/email', {}),
+    deny('GET', '/api/admin/volunteers/2/staff-notes'),
+    deny('POST', '/api/admin/volunteers/2/staff-notes', { body: 'cross shelter' }),
+    deny('PUT', '/api/admin/volunteers/2/staff-notes/1', { body: 'cross shelter' }),
+    deny('DELETE', '/api/admin/volunteers/2/staff-notes/1'),
+    deny('POST', '/api/admin/expiry-dashboard/remind', {
+      kind: 'document',
+      id: 1,
+      send_email: true,
+    }),
+    deny('GET', '/api/admin/volunteers/2/hours-statement?startDate=2026-01-01&endDate=2026-12-31'),
     deny('PUT', '/api/admin/volunteers/2/approval', { approved: false }),
     deny('PUT', '/api/admin/volunteers/2/foster-approval', { foster_approved: false }),
     deny('PUT', '/api/admin/volunteers/2/service-settings', { volunteer_type: 'regular' }),
@@ -504,8 +630,39 @@ function cases(feedbackToken) {
     deny('GET', '/api/admin/volunteers/2/custom-fields'),
     deny('GET', '/api/admin/volunteers/2/waivers'),
     deny('GET', '/api/admin/volunteers/2/documents'),
+    deny('GET', '/api/admin/volunteers/2/shift-notes'),
+    deny('GET', '/api/admin/opportunities/1/volunteer-notes'),
     deny('GET', '/api/admin/gdpr/volunteers/2/export'),
     deny('POST', '/api/admin/gdpr/volunteers/2/erase', { confirmation: 'DELETE' }),
+    // SL-DAY-09: staff cannot pull another shelter's volunteer via admin GDPR export
+    // (covered above). Self-export is exercised after volunteer login below.
+    // SL-DAY-03: merge must not touch another shelter's volunteers.
+    deny('POST', '/api/admin/volunteers/merge/preview', {
+      keep_user_id: 2,
+      duplicate_user_id: 4,
+    }),
+    deny('POST', '/api/admin/volunteers/merge', {
+      keep_user_id: 2,
+      duplicate_user_id: 4,
+    }),
+    deny('POST', '/api/admin/volunteers/merge/preview', {
+      keep_user_id: 4,
+      duplicate_user_id: 2,
+    }),
+    deny('POST', '/api/admin/volunteers/merge', {
+      keep_user_id: 4,
+      duplicate_user_id: 2,
+    }),
+    // Retention settings/preview/run are scoped to the caller's shelter (own),
+    // not foreign ids. Cross-shelter checks run after the deny loop.
+    { method: 'GET', urlPath: '/api/admin/settings/retention', expect: 'own' },
+    {
+      method: 'PUT',
+      urlPath: '/api/admin/settings/retention',
+      json: { retention_inactive_months: 12 },
+      expect: 'own',
+    },
+    { method: 'GET', urlPath: '/api/admin/gdpr/retention/preview', expect: 'own' },
     deny('PUT', '/api/admin/users/2/role', { role: 'staff' }),
     deny('GET', '/api/qualifications/1'),
     deny('PUT', '/api/qualifications/1', { name: 'Changed' }),
@@ -595,7 +752,13 @@ function cases(feedbackToken) {
     deny('GET', `/api/my-shifts.ics?token=${ICAL_A}`),
     deny('GET', '/api/opportunity-templates/1'),
     deny('DELETE', '/api/opportunity-templates/1'),
+    // SL-LATER-30: closures are listed per shelter; foreign ids are 404.
+    own('GET', '/api/admin/closures?include_past=true'),
+    own('GET', '/api/opportunities/closures'),
+    deny('GET', '/api/admin/closures/1/affected'),
+    deny('DELETE', '/api/admin/closures/1'),
     { method: 'GET', urlPath: '/api/animals?shelter_id=1', expect: 'rejected' },
+    { method: 'GET', urlPath: '/api/animals/care-gaps?shelter_id=1', expect: 'rejected' },
     { method: 'POST', urlPath: '/api/animals', json: { name: 'Dog', shelter_id: 1 }, expect: 'rejected' },
     { method: 'POST', urlPath: '/api/auth/forgot-password', json: { email: 'a.volunteer@example.test' }, expect: 'forgot' },
     {
@@ -620,6 +783,8 @@ async function main() {
     await applySchema(admin);
     await seed(admin);
     await assertRls(admin);
+    await assertAppRoleBlocked(admin);
+    await assertPlatformLoginAndSession(admin);
 
     await admin.query(`
       CREATE TABLE IF NOT EXISTS "session" (
@@ -653,6 +818,49 @@ async function main() {
     if (!cookie) throw new Error('Login did not set a session cookie');
     if (leaks(login.text)) throw new Error(`Login response leaked ${leaks(login.text)}`);
 
+    // SL-DAY-09: shelter B volunteer self-export is 200 and never includes shelter A markers.
+    const volLogin = await request(port, 'POST', '/api/auth/login', {
+      json: { email: 'b.volunteer@example.test', password: 'Password1' },
+    });
+    if (volLogin.status !== 200) {
+      throw new Error(`Shelter B volunteer login failed ${volLogin.status}: ${volLogin.text}`);
+    }
+    const volCookie = sessionCookie(volLogin.setCookie);
+    if (!volCookie) throw new Error('Volunteer login did not set a session cookie');
+    for (const exportPath of ['/api/volunteer/data-export', '/api/volunteer/data-export?format=zip']) {
+      const selfExport = await request(port, 'GET', exportPath, { cookie: volCookie });
+      if (selfExport.status !== 200 || leaks(selfExport.text)) {
+        throw new Error(
+          `self-export ${exportPath} -> ${selfExport.status} ${
+            leaks(selfExport.text) ? `leaked ${leaks(selfExport.text)}` : selfExport.text.slice(0, 180)
+          }`
+        );
+      }
+      if (exportPath.includes('format=zip')) {
+        // request() decodes as utf8; store-method ZIP still starts with ASCII "PK".
+        const asBuf = Buffer.from(selfExport.text, 'latin1');
+        if (asBuf.length < 4 || asBuf.readUInt32LE(0) !== 0x04034b50) {
+          throw new Error(`self-export ZIP missing local header for ${exportPath}`);
+        }
+        if (asBuf.includes(Buffer.from('MarkerA')) || asBuf.includes(Buffer.from('a.volunteer@example.test'))) {
+          throw new Error('self-export ZIP leaked shelter A data');
+        }
+      } else {
+        const payload = JSON.parse(selfExport.text);
+        if (Number(payload.user?.user_id) !== 4) {
+          throw new Error(`self-export returned wrong user ${selfExport.text.slice(0, 180)}`);
+        }
+        if (JSON.stringify(payload).includes('MarkerA') || JSON.stringify(payload).includes('a.volunteer@example.test')) {
+          throw new Error('self-export leaked shelter A data');
+        }
+      }
+    }
+    // Cross-tenant: shelter B admin still cannot export shelter A volunteer (also in cases()).
+    const crossGdpr = await request(port, 'GET', '/api/admin/gdpr/volunteers/2/export', { cookie });
+    if (![403, 404].includes(crossGdpr.status) || leaks(crossGdpr.text)) {
+      throw new Error(`cross-tenant GDPR export -> ${crossGdpr.status} ${crossGdpr.text.slice(0, 180)}`);
+    }
+
     const beforeCounts = await countsForShelter(admin);
     const beforeRow = await snapshot(admin);
     const failures = [];
@@ -675,6 +883,31 @@ async function main() {
           failures.push(`stats leaked other shelter counts ${response.text}`);
         }
       }
+    }
+
+    // SL-LATER-34: shelter B sees only its own attendance counts.
+    const bList = await request(port, 'GET', '/api/admin/volunteers', { cookie });
+    if (bList.status === 200) {
+      const rows = JSON.parse(bList.text);
+      if (rows.some((r) => Number(r.user_id) === 2)) failures.push('volunteer list showed shelter A volunteer');
+      if (rows.some((r) => Number(r.no_shows_12m) !== 0 || Number(r.attended_12m) !== 0)) {
+        failures.push(`volunteer list leaked attendance counts ${bList.text.slice(0, 180)}`);
+      }
+    }
+    const bOwn = await request(port, 'GET', '/api/admin/volunteers/4/reliability', { cookie });
+    if (bOwn.status !== 200 || Number(JSON.parse(bOwn.text || '{}').no_shows) !== 0) {
+      failures.push(`own reliability -> ${bOwn.status} ${bOwn.text.slice(0, 180)}`);
+    }
+    // Shelter A's own staff do see the A no-show: the query works on Postgres.
+    const aLogin = await request(port, 'POST', '/api/auth/login', {
+      json: { email: 'a.admin@example.test', password: 'Password1' },
+    });
+    const aCookie = sessionCookie(aLogin.setCookie);
+    const aOwn = aCookie
+      ? await request(port, 'GET', '/api/admin/volunteers/2/reliability', { cookie: aCookie })
+      : { status: aLogin.status, text: aLogin.text };
+    if (aOwn.status !== 200 || Number(JSON.parse(aOwn.text || '{}').no_shows) !== 1) {
+      failures.push(`shelter A reliability -> ${aOwn.status} ${String(aOwn.text).slice(0, 180)}`);
     }
 
     const photo = Buffer.concat([
@@ -726,6 +959,61 @@ async function main() {
       failures.push(`public brand -> ${brandPublic.status} ${brandPublic.text.slice(0, 180)}`);
     }
 
+    // SL-LATER-19: retention preview/run stay on shelter B; shelter A volunteer
+    // must not appear or be anonymised.
+    await admin.query(`
+      UPDATE users
+         SET last_login = '2010-01-01 00:00:00', created_at = '2010-01-01 00:00:00'
+       WHERE user_id = 2
+    `);
+    const retentionPut = await request(port, 'PUT', '/api/admin/settings/retention', {
+      json: { retention_inactive_months: 1, shelter_id: 1 },
+      cookie,
+    });
+    if (retentionPut.status !== 400) {
+      failures.push(`retention put with shelter_id -> ${retentionPut.status} ${retentionPut.text.slice(0, 180)}`);
+    }
+    const retentionSave = await request(port, 'PUT', '/api/admin/settings/retention', {
+      json: { retention_inactive_months: 1 },
+      cookie,
+    });
+    if (retentionSave.status !== 200 || !retentionSave.text.includes('"retention_inactive_months":1')) {
+      failures.push(`retention save -> ${retentionSave.status} ${retentionSave.text.slice(0, 180)}`);
+    }
+    const retentionPreview = await request(port, 'GET', '/api/admin/gdpr/retention/preview', { cookie });
+    if (retentionPreview.status !== 200 || leaks(retentionPreview.text)) {
+      failures.push(`retention preview -> ${retentionPreview.status} ${retentionPreview.text.slice(0, 180)}`);
+    } else {
+      const previewBody = JSON.parse(retentionPreview.text);
+      if (previewBody.shelter_id !== 2) {
+        failures.push(`retention preview shelter_id ${previewBody.shelter_id}`);
+      }
+      if ((previewBody.candidates || []).some((c) => Number(c.user_id) === 2)) {
+        failures.push('retention preview listed shelter A volunteer');
+      }
+    }
+    const retentionRun = await request(port, 'POST', '/api/admin/gdpr/retention/run', {
+      json: {},
+      cookie,
+    });
+    if (retentionRun.status !== 200 || leaks(retentionRun.text)) {
+      failures.push(`retention run -> ${retentionRun.status} ${retentionRun.text.slice(0, 180)}`);
+    } else {
+      const runBody = JSON.parse(retentionRun.text);
+      if (runBody.shelter_id !== 2) {
+        failures.push(`retention run shelter_id ${runBody.shelter_id}`);
+      }
+      if ((runBody.results || []).some((r) => Number(r.user_id) === 2)) {
+        failures.push('retention run touched shelter A volunteer');
+      }
+    }
+    const aVolunteer = await admin.query(
+      `SELECT anonymised_at FROM users WHERE user_id = 2`
+    );
+    if (aVolunteer.rows[0]?.anonymised_at) {
+      failures.push('shelter A volunteer was anonymised by shelter B retention');
+    }
+
     const { createShelterWithAdmin } = require('../services/shelterProvision');
     const logo = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -759,6 +1047,55 @@ async function main() {
       }
       if (![403, 404].includes(northAnimal.status) || leaks(northAnimal.text)) {
         failures.push(`north animal -> ${northAnimal.status} ${northAnimal.text.slice(0, 180)}`);
+      }
+
+      // SL-LATER-10: brand colour/logo settings stay on the logged-in shelter.
+      const brandPut = await request(port, 'PUT', '/api/admin/settings/brand', {
+        json: { primary_colour: '#115e59', shelter_id: 1 },
+        cookie: northCookie,
+      });
+      if (brandPut.status !== 400) {
+        failures.push(`north brand put with shelter_id -> ${brandPut.status} ${brandPut.text.slice(0, 180)}`);
+      }
+      const brandSave = await request(port, 'PUT', '/api/admin/settings/brand', {
+        json: { primary_colour: '#115e59' },
+        cookie: northCookie,
+      });
+      if (brandSave.status !== 200 || !brandSave.text.includes('#115e59')) {
+        failures.push(`north brand save -> ${brandSave.status} ${brandSave.text.slice(0, 180)}`);
+      }
+      const northBrandColour = await request(port, 'GET', '/api/public/brand', { cookie: northCookie });
+      const assisiBrandColour = await request(port, 'GET', '/api/public/brand');
+      if (
+        northBrandColour.status !== 200
+        || !northBrandColour.text.includes('#115e59')
+        || !northBrandColour.text.includes('North Shelter')
+      ) {
+        failures.push(`north brand colour -> ${northBrandColour.status} ${northBrandColour.text.slice(0, 180)}`);
+      }
+      if (
+        assisiBrandColour.status !== 200
+        || assisiBrandColour.text.includes('#115e59')
+        || !assisiBrandColour.text.includes('Assisi Animal Sanctuary')
+      ) {
+        failures.push(`assisi brand after north colour -> ${assisiBrandColour.status} ${assisiBrandColour.text.slice(0, 180)}`);
+      }
+      const logoPng = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64'
+      );
+      const logoBody = Buffer.concat([
+        Buffer.from('------ShelterLinkBrand\r\nContent-Disposition: form-data; name="logo"; filename="north.png"\r\nContent-Type: image/png\r\n\r\n'),
+        logoPng,
+        Buffer.from('\r\n------ShelterLinkBrand--\r\n'),
+      ]);
+      const logoUpload = await request(port, 'POST', '/api/admin/settings/brand/logo', {
+        cookie: northCookie,
+        raw: logoBody,
+        type: 'multipart/form-data; boundary=----ShelterLinkBrand',
+      });
+      if (logoUpload.status !== 200 || !logoUpload.text.includes('"hasLogo":true')) {
+        failures.push(`north logo upload -> ${logoUpload.status} ${logoUpload.text.slice(0, 180)}`);
       }
     }
 
@@ -958,6 +1295,59 @@ async function main() {
       );
       if (dualUsed.rows[0].n !== 1) failures.push(`dual-email used invites ${dualUsed.rows[0].n} (the loser must be rolled back)`);
       slugChecks.push('invite accept', 'invite race', 'invite dual-email race');
+    }
+
+    // SL-LATER-32: volunteer CSV import. Shelter B uploads a file that names
+    // shelter A's volunteer. B learns only "has a login", never A's name or
+    // shelter; the import links that login to B by membership and leaves the
+    // shelter A user row alone. New rows land on B with no usable password.
+    {
+      const csv = 'name,email,phone\nNew Person,new.b@example.test,07700 900123\nAnn Copy,a.volunteer@example.test,\n';
+      const importPreview = await request(port, 'POST', '/api/admin/volunteers/import/preview', {
+        raw: Buffer.from(csv), type: 'text/csv', cookie,
+      });
+      if (importPreview.status !== 200 || importPreview.text.includes(MARKER)) {
+        failures.push(`import preview -> ${importPreview.status} ${importPreview.text.slice(0, 180)}`);
+      } else {
+        const outcomes = JSON.parse(importPreview.text).rows.map((r) => r.outcome).join(',');
+        if (outcomes !== 'new,link') failures.push(`import preview outcomes ${outcomes}`);
+      }
+      const importRun = await request(port, 'POST', '/api/admin/volunteers/import', {
+        raw: Buffer.from(csv), type: 'text/csv', cookie,
+      });
+      if (importRun.status !== 201 || importRun.text.includes(MARKER)) {
+        failures.push(`import run -> ${importRun.status} ${importRun.text.slice(0, 180)}`);
+      }
+      const imported = await admin.query(
+        `SELECT shelter_id, role, password FROM users WHERE email = 'new.b@example.test'`
+      );
+      if (imported.rows.length !== 1 || imported.rows[0].shelter_id !== 2 || imported.rows[0].role !== 'volunteer'
+        || imported.rows[0].password !== '!imported:no-password') {
+        failures.push(`imported row ${JSON.stringify(imported.rows)}`);
+      }
+      const linked = await admin.query(
+        `SELECT shelter_id, role FROM memberships WHERE user_id = 2 AND shelter_id = 2`
+      );
+      if (JSON.stringify(linked.rows) !== JSON.stringify([{ shelter_id: 2, role: 'volunteer' }])) {
+        failures.push(`import link memberships ${JSON.stringify(linked.rows)}`);
+      }
+      const importAudit = await admin.query(
+        `SELECT shelter_id FROM audit_log WHERE action = 'volunteer.import'`
+      );
+      if (importAudit.rows.length !== 1 || importAudit.rows[0].shelter_id !== 2) {
+        failures.push(`import audit ${JSON.stringify(importAudit.rows)}`);
+      }
+      const importedLogin = await request(port, 'POST', '/api/auth/login', {
+        json: { email: 'new.b@example.test', password: '!imported:no-password' },
+      });
+      if (importedLogin.status !== 401) failures.push(`imported login with marker -> ${importedLogin.status}`);
+      const crossInvite = await request(port, 'POST', '/api/admin/volunteers/invites', {
+        json: { user_ids: [2] }, cookie,
+      });
+      if (crossInvite.status === 200 && !/"sent":0/.test(crossInvite.text)) {
+        failures.push(`invite to shelter A volunteer -> ${crossInvite.text.slice(0, 180)}`);
+      }
+      slugChecks.push('volunteer import preview', 'volunteer import run', 'volunteer import invite');
     }
 
     const afterCounts = await countsForShelter(admin);

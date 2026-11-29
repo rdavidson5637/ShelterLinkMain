@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Day sheet - ShelterLink</title>
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
     <style>
       .day-sheet-toolbar {
@@ -121,7 +121,11 @@
       <div class="dashboard-main">
         <section>
           <h1>Day sheet</h1>
-          <p>Printable roster for the day — accepted volunteers, check-in codes, and handling notes.</p>
+          <p>
+            Printable roster for the day - accepted volunteers, check-in codes, and handling notes.
+            Need blank time-in, time-out and signature columns? Use the
+            <a href="/pages/admin/sign-in-sheet.html">sign-in sheet</a>.
+          </p>
           <div id="message" role="status" aria-live="polite"></div>
         </section>
 

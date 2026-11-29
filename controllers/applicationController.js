@@ -9,6 +9,8 @@ const SwapRequest = require('../models/SwapRequest');
 const MessageThread = require('../models/MessageThread');
 const Animal = require('../models/Animal');
 const Vetting = require('../models/Vetting');
+const BookingPolicy = require('../models/BookingPolicy');
+const bookingPolicy = require('../utils/bookingPolicy');
 const GuardianConsent = require('../models/GuardianConsent');
 const { ageMessage } = require('../utils/ageRules');
 const { isWithinCancellationCutoff } = require('../utils/cancellationRules');
@@ -19,9 +21,13 @@ const {
   sendApplicationCancellation,
   sendApplicationRejection,
   sendWaitlistPromotion,
+  sendBookingConfirmed,
+  sendNoShowFollowUp,
 } = require('../utils/emailService');
+const waitlistOffers = require('../utils/waitlistOffers');
 const { isStaffOrAdmin } = require('../middleware/auth');
 const { isTestOrE2EOpportunity } = require('../utils/testOpportunityGuard');
+const { markClosedShifts } = require('./closureController');
 
 function ensureAuthenticated(req, res) {
   if (!req.session || !req.session.userId) {
@@ -41,40 +47,58 @@ function isAcceptedStatus(status) {
 }
 
 /**
- * Promote the oldest waitlisted application to pending and notify the volunteer.
- * Optionally reopen a capacity-closed opportunity when a seat is available.
+ * When a seat frees, offer it to the first eligible waitlisted volunteer with
+ * a time-limited claim link (SL-LATER-23). Booking policy (accepted vs pending)
+ * is applied when they claim, not up front.
  */
 async function promoteOldestWaitlisted(opportunityId) {
-  if (!opportunityId) return null;
+  return waitlistOffers.offerNextWaitlisted(opportunityId);
+}
 
-  const waitlisted = await Application.findOldestWaitlisted(opportunityId);
-  if (!waitlisted) return null;
+/**
+ * Start one timed waitlist offer for a free seat. Further seats are offered
+ * after claim or expiry (one active offer per opportunity).
+ */
+async function fillFromWaitlist(opportunityId, maxRounds = 1) {
+  return waitlistOffers.fillFromWaitlist(opportunityId, maxRounds);
+}
 
-  const promoted = await Application.updateStatus(waitlisted.application_id, 'pending');
-  if (!promoted) return null;
-
+async function claimWaitlistOffer(req, res) {
   try {
-    const email = promoted.email || waitlisted.email;
-    if (email) {
-      await sendWaitlistPromotion(
-        email,
-        promoted.opportunity_title || waitlisted.opportunity_title || 'Opportunity'
-      );
+    if (!ensureAuthenticated(req, res)) return;
+    const token = String(req.body?.token || '').trim();
+    if (!token) {
+      return res.status(400).json({ error: 'token is required' });
     }
-  } catch (emailError) {
-    console.error('[Application] promoteOldestWaitlisted email error:', emailError.message);
-  }
-
-  const opportunity = await Opportunity.findById(opportunityId);
-  if (opportunity && opportunity.status === 'closed') {
-    const maxVolunteers = Number(opportunity.max_volunteers);
-    const capacity = await Opportunity.getCurrentCapacity(opportunityId);
-    if (!Number.isFinite(maxVolunteers) || maxVolunteers <= 0 || capacity < maxVolunteers) {
-      await Opportunity.updateStatus(opportunityId, 'open');
+    const result = await waitlistOffers.claimOfferByToken(token, req.session.userId);
+    if (result.error) {
+      return res.status(result.status || 400).json({ error: result.error });
     }
-  }
 
-  return promoted;
+    try {
+      const email = result.application?.email;
+      const title = result.application?.opportunity_title || 'Opportunity';
+      if (email) {
+        if (result.confirmed) {
+          await sendBookingConfirmed(email, title, { fromWaitlist: true });
+        } else {
+          await sendWaitlistPromotion(email, title);
+        }
+      }
+    } catch (emailError) {
+      console.error('[Application] claimWaitlistOffer email error:', emailError.message);
+    }
+
+    return res.status(200).json({
+      message: result.message,
+      status: result.status,
+      application: result.application,
+    });
+  } catch (error) {
+    console.error('[Application] claimWaitlistOffer error:', error.message);
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
 }
 
 async function applyForOpportunity(req, res) {
@@ -122,11 +146,20 @@ async function applyForOpportunity(req, res) {
       return res.status(404).json({ error: 'Opportunity not found' });
     }
 
+    // SL-LATER-30: no new bookings on a day the shelter is closed.
+    const [closedCheck] = await markClosedShifts([opportunity]);
+    if (closedCheck && closedCheck.closed_reason) {
+      return res.status(409).json({
+        error: `The shelter is closed that day (${closedCheck.closed_reason}). This shift is not taking bookings.`,
+        closed_reason: closedCheck.closed_reason,
+      });
+    }
+
     const missingQuals = await Qualification.findMissingForUser(userId, opportunityId);
     if (missingQuals.length) {
       const names = missingQuals.map((q) => q.name).join(', ');
       return res.status(403).json({
-        error: `You are missing required qualifications (or they have expired): ${names}`,
+        error: `You are missing required skills (or they have expired): ${names}`,
         missing_qualifications: missingQuals,
       });
     }
@@ -177,20 +210,52 @@ async function applyForOpportunity(req, res) {
       });
     }
 
-    const initialStatus = isFull ? 'waitlisted' : 'pending';
-    const createdApplication = await Application.create(userId, opportunityId, initialStatus);
+    let bookingMode = bookingPolicy.DEFAULT_MODE;
+    let trusted = false;
+    try {
+      bookingMode = await BookingPolicy.getMode();
+      trusted = bookingMode === 'instant' ? await BookingPolicy.isTrusted(userId) : false;
+    } catch (policyError) {
+      // Fail safe: if the policy cannot be read, the booking waits for staff.
+      console.error('[Application] booking policy read error:', policyError.message);
+      bookingMode = bookingPolicy.DEFAULT_MODE;
+      trusted = false;
+    }
+    const wanted = bookingPolicy.initialStatus({ mode: bookingMode, trusted, isFull });
+
+    // Instant bookings start as pending and then claim a seat atomically, so
+    // two trusted volunteers cannot both take the last place.
+    let initialStatus = wanted === 'accepted' ? 'pending' : wanted;
+    let createdApplication = await Application.create(userId, opportunityId, initialStatus);
+    if (wanted === 'accepted' && createdApplication) {
+      const createdId = createdApplication.application_id || createdApplication.id;
+      const claimed = await Application.claimSeat(createdId, opportunityId, 'waitlisted');
+      if (claimed) {
+        initialStatus = claimed;
+        createdApplication = { ...createdApplication, status: claimed };
+      }
+    }
 
     try {
       const volunteerEmail = profile?.user_email || (await User.findById(userId))?.email;
       const opportunityTitle = opportunity?.title || createdApplication?.title || 'Opportunity';
 
       if (volunteerEmail) {
-        await sendApplicationConfirmation(volunteerEmail, opportunityTitle);
+        if (initialStatus === 'accepted') {
+          await sendBookingConfirmed(volunteerEmail, opportunityTitle);
+        } else {
+          await sendApplicationConfirmation(volunteerEmail, opportunityTitle);
+        }
       }
 
       const adminNotifyEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
       if (adminNotifyEmail) {
-        const statusNote = initialStatus === 'waitlisted' ? ' (waitlisted)' : '';
+        const statusNote =
+          initialStatus === 'waitlisted'
+            ? ' (waitlisted)'
+            : initialStatus === 'accepted'
+              ? ' (booked instantly: trusted volunteer)'
+              : '';
         await sendEmail(
           adminNotifyEmail,
           'New Volunteer Application Submitted',
@@ -209,7 +274,9 @@ async function applyForOpportunity(req, res) {
       message:
         initialStatus === 'waitlisted'
           ? 'Added to the waitlist successfully'
-          : 'Application submitted successfully',
+          : initialStatus === 'accepted'
+            ? 'You are booked on this shift'
+            : 'Application submitted successfully',
       status: initialStatus,
       application: createdApplication,
     });
@@ -355,7 +422,7 @@ async function updateApplicationStatus(req, res) {
     }
 
     if (status === 'rejected' && wasAccepted) {
-      await promoteOldestWaitlisted(application.opportunity_id);
+      await fillFromWaitlist(application.opportunity_id);
       try {
         await MessageThread.removeParticipantForOpportunity(
           application.opportunity_id,
@@ -438,7 +505,7 @@ async function cancelApplication(req, res) {
     }
 
     if (freedSeat) {
-      await promoteOldestWaitlisted(result.opportunity_id);
+      await fillFromWaitlist(result.opportunity_id);
       try {
         await MessageThread.removeParticipantForOpportunity(result.opportunity_id, result.user_id);
       } catch (threadError) {
@@ -486,6 +553,93 @@ async function markApplicationNoShow(req, res) {
     return res.status(200).json(updated);
   } catch (error) {
     console.error('[Application] markApplicationNoShow error:', error.message);
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+/**
+ * Staff queue of recent no-shows for this shelter. No scores or labels.
+ */
+async function listNoShows(req, res) {
+  try {
+    if (!ensureAuthenticated(req, res)) return;
+    if (!isAdmin(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const contactedRaw = String(req.query.contacted || 'open').toLowerCase();
+    const contacted = ['open', 'contacted', 'all'].includes(contactedRaw) ? contactedRaw : 'open';
+    const days = req.query.days != null ? Number(req.query.days) : 90;
+    const limit = req.query.limit != null ? Number(req.query.limit) : 100;
+
+    const items = await Application.listRecentNoShows({ days, contacted, limit });
+    return res.status(200).json({ items, contacted, days });
+  } catch (error) {
+    console.error('[Application] listNoShows error:', error.message);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+/**
+ * Mark a no-show as contacted. Optionally send a follow-up email when staff
+ * explicitly sets send_email. Never auto-sends. Email only (no SMS).
+ */
+async function markNoShowContacted(req, res) {
+  try {
+    if (!ensureAuthenticated(req, res)) return;
+    if (!isAdmin(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const { id } = req.params;
+    const application = await Application.findById(id);
+    if (!application) {
+      return res.status(404).json({ error: 'Application not found' });
+    }
+    if (!Number(application.no_show)) {
+      return res.status(400).json({ error: 'Application is not marked as a no-show' });
+    }
+
+    const rawSend = req.body?.send_email;
+    const sendEmailFlag =
+      rawSend === true ||
+      rawSend === 1 ||
+      rawSend === '1' ||
+      String(rawSend || '').toLowerCase() === 'true';
+    const message = req.body?.message != null ? String(req.body.message).trim().slice(0, 2000) : '';
+
+    let emailSent = false;
+    if (sendEmailFlag) {
+      const to = application.email;
+      if (!to) {
+        return res.status(400).json({ error: 'Volunteer has no email address' });
+      }
+      try {
+        await sendNoShowFollowUp(to, {
+          volunteerName: application.name,
+          opportunityTitle: application.opportunity_title,
+          shiftDate: application.opportunity_start_date,
+          message: message || undefined,
+        });
+        emailSent = true;
+      } catch (emailError) {
+        console.error('[Application] no-show follow-up email error:', emailError.message);
+        return res.status(502).json({ error: 'Failed to send follow-up email' });
+      }
+    }
+
+    const updated = await Application.markNoShowContacted(id, {
+      contactedBy: req.session.userId,
+      followupSent: emailSent,
+    });
+    if (!updated) {
+      return res.status(404).json({ error: 'Application not found' });
+    }
+
+    return res.status(200).json({ application: updated, email_sent: emailSent });
+  } catch (error) {
+    console.error('[Application] markNoShowContacted error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -608,7 +762,11 @@ module.exports = {
   updateApplicationStatus,
   cancelApplication,
   promoteOldestWaitlisted,
+  fillFromWaitlist,
+  claimWaitlistOffer,
   markApplicationNoShow,
+  listNoShows,
+  markNoShowContacted,
   checkInApplication,
   checkOutApplication,
   isWithinCheckInWindow,

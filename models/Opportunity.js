@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { pool } = require('../config/database');
 
 const TABLE = 'opportunities';
@@ -50,11 +51,12 @@ const SELECT_COLUMNS = `
   ) AS spots_filled
 `;
 
+/** Six-char kiosk / poster check-in code from crypto.randomInt (CSPRNG). */
 function generateCheckInCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
   for (let i = 0; i < 6; i += 1) {
-    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    code += alphabet[crypto.randomInt(alphabet.length)];
   }
   return code;
 }
@@ -237,26 +239,70 @@ async function createWithRecurrence(opportunityData = {}) {
   });
 
   const offsets = buildOccurrenceOffsets(rule, opportunityData.start_date, until);
-  const children = [];
+  if (!offsets.length) {
+    return { parent, children: [], total: 1 };
+  }
 
+  const cutoff = Number(opportunityData.cancellation_cutoff_hours);
+  const safeCutoff = Number.isFinite(cutoff) && cutoff >= 0 ? Math.floor(cutoff) : 24;
+  const bgType =
+    opportunityData.required_background_check_type == null
+    || opportunityData.required_background_check_type === ''
+      ? null
+      : opportunityData.required_background_check_type;
+  const status = opportunityData.status || 'open';
+
+  const valueRows = [];
+  const params = [];
   for (const offset of offsets) {
-    const child = await create({
-      title: opportunityData.title,
-      description: opportunityData.description,
-      requirements: opportunityData.requirements,
-      location: opportunityData.location,
-      start_date: shiftDateValue(opportunityData.start_date, offset),
-      end_date: shiftDateValue(opportunityData.end_date, offset),
-      max_volunteers: opportunityData.max_volunteers,
-      status: opportunityData.status || 'open',
-      created_by: opportunityData.created_by,
-      recurrence_rule: 'none',
-      recurrence_until: null,
-      parent_opportunity_id: parent.opportunity_id,
-      cancellation_cutoff_hours: opportunityData.cancellation_cutoff_hours,
-      required_background_check_type: opportunityData.required_background_check_type,
-    });
-    children.push(child);
+    valueRows.push('(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    params.push(
+      opportunityData.title || null,
+      opportunityData.description || null,
+      opportunityData.requirements || null,
+      opportunityData.location || null,
+      shiftDateValue(opportunityData.start_date, offset),
+      shiftDateValue(opportunityData.end_date, offset),
+      opportunityData.max_volunteers || null,
+      status,
+      opportunityData.created_by,
+      'none',
+      null,
+      parent.opportunity_id,
+      generateCheckInCode(),
+      safeCutoff,
+      bgType
+    );
+  }
+
+  const insertSql = `
+    INSERT INTO ${TABLE}
+      (title, description, requirements, location, start_date, end_date, max_volunteers, status, created_by,
+       recurrence_rule, recurrence_until, parent_opportunity_id, check_in_code, cancellation_cutoff_hours,
+       required_background_check_type)
+    VALUES
+      ${valueRows.join(',\n      ')}
+    RETURNING opportunity_id
+  `;
+  const [inserted] = await pool.execute(insertSql, params);
+  const childIds = (Array.isArray(inserted) ? inserted : [])
+    .map((row) => row && row.opportunity_id)
+    .filter(Boolean);
+
+  let children = [];
+  if (childIds.length) {
+    const placeholders = childIds.map(() => '?').join(', ');
+    const [rows] = await pool.execute(
+      `
+        SELECT
+          ${SELECT_COLUMNS}
+        FROM ${TABLE}
+        WHERE opportunity_id IN (${placeholders})
+        ORDER BY start_date ASC, opportunity_id ASC
+      `,
+      childIds
+    );
+    children = rows.map(mapRow);
   }
 
   return { parent, children, total: 1 + children.length };
@@ -264,13 +310,18 @@ async function createWithRecurrence(opportunityData = {}) {
 
 async function findAll(filters = {}) {
   try {
-    const { status } = filters;
+    const { status, start_date_from: startDateFrom } = filters;
     const whereClauses = [];
     const params = [];
 
     if (status) {
       whereClauses.push('status = ?');
       params.push(status);
+    }
+
+    if (startDateFrom) {
+      whereClauses.push('start_date >= ?');
+      params.push(startDateFrom);
     }
 
     const sql = `
@@ -433,22 +484,31 @@ async function cloneFrom(sourceId, createdBy = null) {
 
 /**
  * Approved, emailable volunteers who are fully qualified for the shift
- * and have not already applied. Used for urgent cover broadcasts.
+ * (required qualifications / animal training quals) and have not already
+ * applied. Used for urgent cover broadcasts. Prefer_urgent and age/consent
+ * are applied after the SQL shortlist (see filterUrgentCoverRecipients).
  */
 async function resolveUrgentCoverRecipients(opportunityId, { limit = 200 } = {}) {
   const safeLimit = Math.min(Math.max(Number(limit) || 200, 1), 200);
+  // Fetch a wider shortlist so age / quiet-hours filters can still fill limit.
+  const fetchLimit = Math.min(safeLimit * 3, 600);
   const sql = `
     SELECT
       u.user_id,
       u.email,
       u.first_name,
-      u.last_name
+      u.last_name,
+      vp.date_of_birth,
+      COALESCE(vp.prefer_urgent, 1) AS prefer_urgent,
+      vp.quiet_hours_start,
+      vp.quiet_hours_end
     FROM users u
     INNER JOIN volunteer_profiles vp ON vp.user_id = u.user_id
     WHERE u.role = 'volunteer'
       AND COALESCE(vp.approved, 0) = 1
       AND u.email IS NOT NULL
       AND u.email <> ''
+      AND COALESCE(vp.prefer_urgent, 1) = 1
       AND (vp.away_until IS NULL OR vp.away_until < CURRENT_DATE)
       AND NOT EXISTS (
         SELECT 1 FROM applications a
@@ -488,9 +548,79 @@ async function resolveUrgentCoverRecipients(opportunityId, { limit = 200 } = {})
     opportunityId,
     opportunityId,
     opportunityId,
-    safeLimit,
+    fetchLimit,
   ]);
-  return rows.map((row) => ({ ...row, id: row.user_id }));
+  const shortlist = rows.map((row) => ({ ...row, id: row.user_id }));
+  return filterUrgentCoverRecipients(shortlist, opportunityId, { limit: safeLimit });
+}
+
+/**
+ * Drop recipients who are under the shelter minimum age, missing guardian
+ * consent when under 18, or currently in quiet hours.
+ */
+async function filterUrgentCoverRecipients(candidates, opportunityId, { limit = 200, now = new Date() } = {}) {
+  const { assessAge } = require('../utils/ageRules');
+  const { calendarDay } = require('../utils/shelterTime');
+  const { rowInQuietHours } = require('../utils/quietHours');
+  const GuardianConsent = require('./GuardianConsent');
+
+  const opportunity = await findById(opportunityId);
+  const onDay = (opportunity && calendarDay(opportunity.start_date)) || calendarDay(now);
+  const settings = await GuardianConsent.getShelterSettings();
+  const minAge = settings.min_volunteer_age;
+
+  const ids = candidates.map((c) => Number(c.user_id)).filter((n) => Number.isFinite(n));
+  const consentIds = new Set();
+  if (ids.length) {
+    const placeholders = ids.map(() => '?').join(', ');
+    const [consentRows] = await pool.execute(
+      `
+        SELECT user_id
+        FROM guardian_consents
+        WHERE withdrawn_at IS NULL
+          AND user_id IN (${placeholders})
+      `,
+      ids
+    );
+    for (const row of consentRows) consentIds.add(Number(row.user_id));
+  }
+
+  const eligible = [];
+  for (const row of candidates) {
+    if (rowInQuietHours(row, now)) continue;
+    const assessment = assessAge({
+      dateOfBirth: row.date_of_birth,
+      minAge,
+      hasConsent: consentIds.has(Number(row.user_id)),
+      onDay,
+    });
+    if (!assessment.ok) continue;
+    eligible.push(row);
+    if (eligible.length >= limit) break;
+  }
+  return eligible;
+}
+
+/**
+ * Atomically claim an urgent flag when the 24h reflag window allows it.
+ * Returns the updated opportunity, or null when another replica already flagged.
+ */
+async function flagUrgentIfAllowed(opportunityId, when = new Date()) {
+  const stamp = when.toISOString().slice(0, 19).replace('T', ' ');
+  const [result] = await pool.execute(
+    `
+      UPDATE ${TABLE}
+      SET is_urgent = 1, urgent_flagged_at = ?
+      WHERE opportunity_id = ?
+        AND (
+          urgent_flagged_at IS NULL
+          OR urgent_flagged_at <= (?::timestamp - interval '24 hours')
+        )
+    `,
+    [stamp, opportunityId, stamp]
+  );
+  if (!result.affectedRows) return null;
+  return findById(opportunityId);
 }
 
 function isUnderstaffed(opportunity) {
@@ -578,10 +708,12 @@ module.exports = {
   deleteSeries,
   cloneFrom,
   resolveUrgentCoverRecipients,
+  filterUrgentCoverRecipients,
   isUnderstaffed,
   isUpcoming,
   canReflagUrgent,
   flagUrgent,
+  flagUrgentIfAllowed,
   buildOccurrenceOffsets,
   generateCheckInCode,
   MAX_OCCURRENCES,

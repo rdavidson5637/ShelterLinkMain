@@ -98,7 +98,38 @@ async function run() {
     await applySql(pgPool, loadSql('038_platform_audit.pg.sql'));
     await applySql(pgPool, loadSql('039_platform_audit_reactivate.pg.sql'));
     await applySql(pgPool, loadSql('041_under_18_guardian_consent.pg.sql'));
+    await applySql(pgPool, loadSql('042_staff_totp.pg.sql'));
+    await applySql(pgPool, loadSql('043_training_modules.pg.sql'));
+    await applySql(pgPool, loadSql('044_booking_policy.pg.sql'));
+    await applySql(pgPool, loadSql('046_rate_limit_job_dedupe.pg.sql'));
+    await applySql(pgPool, loadSql('048_memberships.pg.sql'));
+    await applySql(pgPool, loadSql('049_shelter_logo_storage.pg.sql'));
+    await applySql(pgPool, loadSql('050_newsletter_marketing_consent.pg.sql'));
+    await applySql(pgPool, loadSql('051_quiet_hours.pg.sql'));
+    await applySql(pgPool, loadSql('052_setup_checklist_dismiss.pg.sql'));
+    await applySql(pgPool, loadSql('053_shelter_retention.pg.sql'));
+    await applySql(pgPool, loadSql('054_waitlist_offers.pg.sql'));
+    await applySql(pgPool, loadSql('055_hash_ical_tokens.pg.sql'));
+    await applySql(pgPool, loadSql('056_training_module_validity.pg.sql'));
+    await applySql(pgPool, loadSql('057_tenant_hot_path_indexes.pg.sql'));
+    await applySql(pgPool, loadSql('058_shelter_closures.pg.sql'));
+    await applySql(pgPool, loadSql('061_induction_checklist.pg.sql'));
+    await applySql(pgPool, loadSql('062_shelter_resources.pg.sql'));
+    await applySql(pgPool, loadSql('063_volunteer_milestones.pg.sql'));
+    await applySql(pgPool, loadSql('065_volunteer_buddies.pg.sql'));
+    await applySql(pgPool, loadSql('066_document_expiry_dashboard.pg.sql'));
+    await applySql(pgPool, loadSql('068_volunteer_shift_notes.pg.sql'));
+    await applySql(pgPool, loadSql('069_noshow_followup.pg.sql'));
+    await applySql(pgPool, loadSql('070_volunteer_usual_availability.pg.sql'));
+    await applySql(pgPool, loadSql('071_volunteer_staff_notes.pg.sql'));
+    await applySql(pgPool, loadSql('072_shelter_announcements.pg.sql'));
+    await applySql(pgPool, loadSql('073_shelter_wishlist.pg.sql'));
+    await applySql(pgPool, loadSql('074_shelter_events.pg.sql'));
     console.log('  ✓ Shelter tenancy applied.');
+
+    console.log('→ Applying shelter application indexes...');
+    await applySql(pgPool, loadSql('040_shelter_applications_pending_unique.pg.sql'));
+    console.log('  ✓ Shelter application indexes applied.');
 
     if (withSeed) {
       console.log('\n  Seeded logins are documented at the top of database/seed.pg.sql.');

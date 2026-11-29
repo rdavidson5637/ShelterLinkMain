@@ -3,10 +3,85 @@
 const { hashPassword } = require('../utils/password');
 const { pool } = require('../config/database');
 const { destroyUserSessions } = require('../utils/sessionCookie');
-const { periods } = require('../config/retention');
+const { cutoffFrom } = require('../config/retention');
+const { currentShelterId } = require('../utils/shelterContext');
+const UserDocument = require('./UserDocument');
 
-function retentionYears() {
-  return periods().inactiveVolunteerYears;
+const RETENTION_MONTHS_MIN = 1;
+const RETENTION_MONTHS_MAX = 120;
+
+function normaliseRetentionMonths(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) return null;
+  if (n < RETENTION_MONTHS_MIN || n > RETENTION_MONTHS_MAX) return null;
+  return n;
+}
+
+/**
+ * Per-shelter inactive-volunteer period (months). Null means off.
+ */
+async function getRetentionMonths() {
+  const shelterId = currentShelterId();
+  if (!shelterId) return null;
+  const [rows] = await pool.execute(
+    `SELECT retention_inactive_months
+       FROM shelter_settings
+      WHERE shelter_id = ?
+      LIMIT 1`,
+    [shelterId]
+  );
+  return normaliseRetentionMonths(rows[0]?.retention_inactive_months);
+}
+
+async function getRetentionSettings() {
+  const shelterId = currentShelterId();
+  if (!shelterId) {
+    return { retention_inactive_months: null, updated_at: null, shelter_id: null };
+  }
+  const [rows] = await pool.execute(
+    `SELECT retention_inactive_months, updated_at
+       FROM shelter_settings
+      WHERE shelter_id = ?
+      LIMIT 1`,
+    [shelterId]
+  );
+  const row = rows[0] || null;
+  return {
+    shelter_id: shelterId,
+    retention_inactive_months: normaliseRetentionMonths(row?.retention_inactive_months),
+    updated_at: row ? row.updated_at : null,
+  };
+}
+
+async function setRetentionMonths(months, updatedBy) {
+  const shelterId = currentShelterId();
+  if (!shelterId) {
+    const err = new Error('Shelter context is missing');
+    err.status = 403;
+    throw err;
+  }
+  let value = null;
+  if (months != null && months !== '') {
+    value = normaliseRetentionMonths(months);
+    if (value == null) {
+      const err = new Error(
+        `retention_inactive_months must be null (off) or an integer from ${RETENTION_MONTHS_MIN} to ${RETENTION_MONTHS_MAX}`
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+  await pool.execute(
+    `INSERT INTO shelter_settings (shelter_id, retention_inactive_months, updated_by, updated_at)
+     VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+     ON CONFLICT (shelter_id) DO UPDATE
+       SET retention_inactive_months = EXCLUDED.retention_inactive_months,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = CURRENT_TIMESTAMP`,
+    [shelterId, value, updatedBy || null]
+  );
+  return getRetentionSettings();
 }
 
 /**
@@ -88,6 +163,13 @@ async function buildVolunteerExport(userId) {
     `SELECT id, opportunity_id, body, created_at FROM shift_notes WHERE author_id = ? ORDER BY id`,
     [id]
   );
+  const [volunteerShiftNotes] = await pool.execute(
+    `SELECT id, application_id, opportunity_id, body, created_at
+       FROM volunteer_shift_notes WHERE user_id = ? ORDER BY id`,
+    [id]
+  );
+  // SL-DAY-15: volunteer_staff_notes are staff-only and must never appear in
+  // this export (admin GDPR or volunteer self-export). Do not SELECT them.
   const [fosterOffers] = await pool.execute(
     `SELECT id, request_id, note, status, created_at FROM foster_offers WHERE user_id = ? ORDER BY id`,
     [id]
@@ -106,6 +188,37 @@ async function buildVolunteerExport(userId) {
     `SELECT id, guardian_name, guardian_relationship, guardian_phone, guardian_email,
             consented_at, withdrawn_at
      FROM guardian_consents WHERE user_id = ? ORDER BY id`,
+    [id]
+  );
+  const [trainingAttempts] = await pool.execute(
+    `SELECT a.id, a.module_id, a.score_percent, a.passed, a.attempted_at,
+            m.name AS module_name
+     FROM training_attempts a
+     LEFT JOIN training_modules m ON m.id = a.module_id
+     WHERE a.user_id = ?
+     ORDER BY a.id`,
+    [id]
+  );
+  const [mileageClaims] = await pool.execute(
+    `SELECT id, travel_date, miles, purpose, transport_leg_id, opportunity_id,
+            status, reviewed_at, created_at
+     FROM mileage_claims WHERE user_id = ? ORDER BY id`,
+    [id]
+  );
+  const [memberships] = await pool.execute(
+    `SELECT m.id, m.shelter_id, m.role, m.created_at, m.updated_at,
+            s.name AS shelter_name, s.slug AS shelter_slug
+     FROM memberships m
+     LEFT JOIN shelters s ON s.id = m.shelter_id
+     WHERE m.user_id = ?
+     ORDER BY m.id`,
+    [id]
+  );
+  const [usualAvailability] = await pool.execute(
+    `SELECT weekday, part_of_day, updated_at
+     FROM volunteer_usual_availability
+     WHERE user_id = ?
+     ORDER BY weekday, part_of_day`,
     [id]
   );
 
@@ -127,10 +240,15 @@ async function buildVolunteerExport(userId) {
     tags,
     messages,
     shift_notes: shiftNotes,
+    volunteer_shift_notes: volunteerShiftNotes,
     foster_offers: fosterOffers,
     references,
     background_checks: checks,
     guardian_consents: guardianConsents,
+    training_attempts: trainingAttempts,
+    mileage_claims: mileageClaims,
+    memberships,
+    usual_availability: usualAvailability,
   };
 }
 
@@ -196,6 +314,9 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
          date_of_birth = NULL,
          address = NULL,
          emergency_contact = NULL,
+         emergency_contact_name = NULL,
+         emergency_contact_relationship = NULL,
+         emergency_contact_phone = NULL,
          skills = NULL,
          availability = NULL,
          home_type = NULL,
@@ -206,12 +327,16 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
          has_children_under_16 = NULL,
          can_medicate = NULL,
          max_foster_size = NULL,
-         foster_notes = NULL
+         foster_notes = NULL,
+         marketing_consent = 0,
+         marketing_consent_at = NULL
        WHERE user_id = ?`,
       [id]
     );
 
     // Remove free-text custom field answers and document binaries metadata path.
+    // Drop object-storage blobs before the rows so keys are not orphaned.
+    await UserDocument.deleteStoredObjectsForUser(id);
     await conn.execute('DELETE FROM custom_field_values WHERE user_id = ?', [id]);
     await conn.execute('DELETE FROM user_documents WHERE user_id = ?', [id]);
     await conn.execute('DELETE FROM volunteer_tags WHERE user_id = ?', [id]);
@@ -219,6 +344,20 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
     await conn.execute('DELETE FROM volunteer_references WHERE user_id = ?', [id]);
     // Guardian details are a third party's personal data.
     await conn.execute('DELETE FROM guardian_consents WHERE user_id = ?', [id]);
+    await conn.execute('DELETE FROM training_attempts WHERE user_id = ?', [id]);
+    await conn.execute('DELETE FROM mileage_claims WHERE user_id = ?', [id]);
+    await conn.execute('DELETE FROM induction_checklist_progress WHERE user_id = ?', [id]);
+    await conn.execute(
+      `DELETE FROM volunteer_buddies
+        WHERE volunteer_user_id = ? OR buddy_user_id = ?`,
+      [id, id]
+    );
+    await conn.execute('DELETE FROM volunteer_usual_availability WHERE user_id = ?', [id]);
+    // Staff-only notes about this volunteer (never in export; remove on erase).
+    await conn.execute(
+      `DELETE FROM volunteer_staff_notes WHERE volunteer_user_id = ?`,
+      [id]
+    );
     await conn.execute(
       `UPDATE messages SET body = '[removed]' WHERE user_id = ?`,
       [id]
@@ -231,6 +370,10 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
     );
     await conn.execute(
       `UPDATE shift_notes SET body = '[removed]' WHERE author_id = ?`,
+      [id]
+    );
+    await conn.execute(
+      `UPDATE volunteer_shift_notes SET body = '[removed]' WHERE user_id = ?`,
       [id]
     );
     await conn.execute(
@@ -275,36 +418,74 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
 }
 
 /**
- * Find volunteers inactive for retentionYears() and anonymise them.
+ * Volunteers inactive longer than this shelter's retention_inactive_months.
  * Inactivity = COALESCE(last_login, created_at) older than the threshold.
+ * Null months means the feature is off for this shelter.
+ */
+async function listRetentionCandidates(now = new Date()) {
+  const shelterId = currentShelterId();
+  const months = await getRetentionMonths();
+  if (months == null || !shelterId) {
+    return {
+      shelter_id: shelterId || null,
+      retention_inactive_months: null,
+      skipped: true,
+      cutoff: null,
+      scanned: 0,
+      candidates: [],
+    };
+  }
+  const cutoff = cutoffFrom(now, months, 'months');
+  const [rows] = await pool.execute(
+    `SELECT user_id, first_name, last_name, name, email, last_login, created_at
+       FROM users
+      WHERE role = 'volunteer'
+        AND shelter_id = ?
+        AND anonymised_at IS NULL
+        AND COALESCE(last_login, created_at) < ?
+      ORDER BY user_id ASC`,
+    [shelterId, cutoff]
+  );
+  return {
+    shelter_id: shelterId,
+    retention_inactive_months: months,
+    skipped: false,
+    cutoff: cutoff.toISOString(),
+    scanned: rows.length,
+    candidates: rows.map((row) => ({
+      user_id: row.user_id,
+      first_name: row.first_name,
+      last_name: row.last_name,
+      name: row.name,
+      email: row.email,
+      last_login: row.last_login,
+      created_at: row.created_at,
+      inactive_since: row.last_login || row.created_at,
+    })),
+  };
+}
+
+/**
+ * Anonymise volunteers from listRetentionCandidates via anonymiseUser.
+ * Keeps approved hour rows (same GDPR erasure path).
  */
 async function runDataRetention(now = new Date()) {
-  const years = retentionYears();
-  if (years == null) {
+  const preview = await listRetentionCandidates(now);
+  if (preview.skipped) {
     return {
-      retention_years: null,
+      shelter_id: preview.shelter_id,
+      retention_inactive_months: null,
       skipped: true,
       cutoff: null,
       scanned: 0,
       anonymised: 0,
       results: [],
+      candidates: [],
     };
   }
-  const cutoff = new Date(now);
-  cutoff.setFullYear(cutoff.getFullYear() - years);
-
-  const [candidates] = await pool.execute(
-    `SELECT user_id
-     FROM users
-     WHERE role = 'volunteer'
-       AND anonymised_at IS NULL
-       AND COALESCE(last_login, created_at) < ?
-     ORDER BY user_id ASC`,
-    [cutoff]
-  );
 
   const results = [];
-  for (const row of candidates) {
+  for (const row of preview.candidates) {
     try {
       const outcome = await anonymiseUser(row.user_id, { reason: 'data_retention' });
       results.push({ user_id: row.user_id, ok: true, outcome });
@@ -314,16 +495,25 @@ async function runDataRetention(now = new Date()) {
   }
 
   return {
-    retention_years: years,
-    cutoff: cutoff.toISOString(),
-    scanned: candidates.length,
+    shelter_id: preview.shelter_id,
+    retention_inactive_months: preview.retention_inactive_months,
+    skipped: false,
+    cutoff: preview.cutoff,
+    scanned: preview.scanned,
     anonymised: results.filter((r) => r.ok && r.outcome && !r.outcome.already_anonymised).length,
     results,
+    candidates: preview.candidates,
   };
 }
 
 module.exports = {
-  retentionYears,
+  RETENTION_MONTHS_MIN,
+  RETENTION_MONTHS_MAX,
+  normaliseRetentionMonths,
+  getRetentionMonths,
+  getRetentionSettings,
+  setRetentionMonths,
+  listRetentionCandidates,
   buildVolunteerExport,
   anonymiseUser,
   runDataRetention,

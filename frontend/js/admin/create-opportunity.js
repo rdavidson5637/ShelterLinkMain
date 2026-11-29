@@ -198,12 +198,12 @@ async function loadQualifications() {
   try {
     const res = await apiRequest('/qualifications', { method: 'GET' });
     if (!res.ok) {
-      qualificationSelect.innerHTML = '<option disabled>Unable to load qualifications</option>';
+      qualificationSelect.innerHTML = '<option disabled>Unable to load skills</option>';
       return;
     }
     allQualifications = await res.json();
     if (!allQualifications.length) {
-      qualificationSelect.innerHTML = '<option disabled value="">No qualifications defined</option>';
+      qualificationSelect.innerHTML = '<option disabled value="">No skills defined yet</option>';
       return;
     }
     qualificationSelect.innerHTML = '';
@@ -217,7 +217,7 @@ async function loadQualifications() {
     });
   } catch (error) {
     console.error('[Admin] loadQualifications error:', error);
-    qualificationSelect.innerHTML = '<option disabled>Unable to load qualifications</option>';
+    qualificationSelect.innerHTML = '<option disabled>Unable to load skills</option>';
   }
 }
 
@@ -260,6 +260,16 @@ async function loadAnimals() {
     console.error('[Admin] loadAnimals error:', error);
     animalSelect.innerHTML = '<option disabled>Unable to load animals</option>';
   }
+}
+
+/** Care gaps links here with ?animal_id=<id> to post a shift for that animal. */
+function preselectAnimalFromQuery() {
+  if (!animalSelect) return;
+  const id = new URLSearchParams(window.location.search).get('animal_id');
+  if (!id || !/^\d+$/.test(id)) return;
+  Array.from(animalSelect.options).forEach((o) => {
+    if (o.value === id) o.selected = true;
+  });
 }
 
 function applyTemplatePayload(payload = {}) {
@@ -317,6 +327,7 @@ async function init() {
   setDateConstraints();
   await loadQualifications();
   await loadAnimals();
+  preselectAnimalFromQuery();
   await loadTags();
   await loadTemplates();
 

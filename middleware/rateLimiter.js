@@ -1,5 +1,6 @@
 const rateLimit = require('express-rate-limit');
 const ipKeyGenerator = rateLimit.ipKeyGenerator;
+const { createPgRateLimitStore } = require('./pgRateLimitStore');
 
 function positiveInt(name, fallback) {
   const raw = process.env[name];
@@ -16,17 +17,45 @@ const LIMITS = {
   loginAccount: positiveInt('RATE_LIMIT_LOGIN_ACCOUNT', 5),
   api: positiveInt('RATE_LIMIT_API', 300),
   register: positiveInt('RATE_LIMIT_REGISTER', 8),
+  registerEmail: positiveInt('RATE_LIMIT_REGISTER_EMAIL', 3),
   forgotPassword: positiveInt('RATE_LIMIT_FORGOT', 5),
   forgotAccount: positiveInt('RATE_LIMIT_FORGOT_ACCOUNT', 5),
   resetPassword: positiveInt('RATE_LIMIT_RESET', 8),
   invitePage: positiveInt('RATE_LIMIT_INVITE_PAGE', 60),
   inviteCheck: positiveInt('RATE_LIMIT_INVITE_CHECK', 30),
   inviteAccept: positiveInt('RATE_LIMIT_INVITE', 8),
+  shelterApply: positiveInt('RATE_LIMIT_SHELTER_APPLY', 5),
+  shelterApplyEmail: positiveInt('RATE_LIMIT_SHELTER_APPLY_EMAIL', 3),
   message: positiveInt('RATE_LIMIT_MESSAGE', 10),
   groupBooking: positiveInt('RATE_LIMIT_GROUP_BOOKING', 8),
   groupBookingEmail: positiveInt('RATE_LIMIT_GROUP_BOOKING_EMAIL', 3),
   pushTest: positiveInt('RATE_LIMIT_PUSH_TEST', 3),
+  twoFactorAccount: positiveInt('RATE_LIMIT_2FA_ACCOUNT', 10),
 };
+
+// Friendly JSON bodies so public forms can show the text, not a bare status.
+const MSG = {
+  register: { error: 'Too many registration attempts from this connection. Please try again in 15 minutes.' },
+  registerEmail: { error: 'Too many registration attempts for this email. Please try again in 15 minutes.' },
+  shelterApply: { error: 'Too many applications from this connection. Please try again later.' },
+  shelterApplyEmail: { error: 'Too many applications for this email. Please try again later.' },
+  groupBooking: { error: 'Too many group booking requests. Please try again later.' },
+  groupBookingEmail: { error: 'Too many group booking requests for this email. Try again tomorrow.' },
+};
+
+// Shared Postgres counters in production so replicas enforce one budget.
+// RATE_LIMIT_STORE=postgres enables it elsewhere; =memory forces in-process.
+function useSharedStore() {
+  const mode = String(process.env.RATE_LIMIT_STORE || '').trim().toLowerCase();
+  if (mode === 'memory') return false;
+  if (mode === 'postgres' || mode === 'pg') return true;
+  return process.env.NODE_ENV === 'production';
+}
+
+function storeFor(prefix) {
+  if (!useSharedStore()) return undefined;
+  return createPgRateLimitStore(prefix);
+}
 
 const loginLimiter = rateLimit({
   windowMs: WINDOW_MS,
@@ -35,6 +64,7 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: true,
+  store: storeFor('rl:login:'),
 });
 
 // Failed attempts for one email from one IP. Another IP is a separate counter.
@@ -46,11 +76,30 @@ const loginAccountLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: true,
+  store: storeFor('rl:login-acct:'),
   keyGenerator(req) {
     const email = String((req.body && req.body.email) || '').trim().toLowerCase();
     const ip = ipKeyGenerator(req.ip);
     if (email) return `acct:${email}|${ip}`;
     return ip;
+  },
+});
+
+// Wrong two-factor codes for one account, from any IP. Keyed on the user
+// waiting at the code step (or signed in, for turning 2FA off), so starting a
+// fresh password step does not reset the count.
+const twoFactorAccountLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  max: LIMITS.twoFactorAccount,
+  message: { error: 'Too many wrong codes. Please try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator(req) {
+    const pending = req.session && req.session.pendingTwoFactor;
+    const userId = (pending && pending.userId) || (req.session && req.session.userId);
+    if (userId) return `2fa:${userId}`;
+    return ipKeyGenerator(req.ip || 'anon');
   },
 });
 
@@ -61,14 +110,33 @@ const apiLimiter = rateLimit({
   message: 'Too many requests. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:api:'),
 });
 
 const registerLimiter = rateLimit({
   windowMs: WINDOW_MS,
   max: LIMITS.register,
-  message: 'Too many registration attempts. Please try again later.',
+  message: MSG.register,
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:register:'),
+});
+
+// Same email from any IP. Stops a bot rotating addresses through one inbox.
+const registerEmailLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  max: LIMITS.registerEmail,
+  message: MSG.registerEmail,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: storeFor('rl:register-email:'),
+  keyGenerator(req) {
+    const email = String((req.body && req.body.email) || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\r\n]/g, '');
+    return email ? `reg:${email}` : ipKeyGenerator(req.ip);
+  },
 });
 
 const forgotPasswordLimiter = rateLimit({
@@ -77,6 +145,7 @@ const forgotPasswordLimiter = rateLimit({
   message: 'Too many password reset requests. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:forgot:'),
 });
 
 const forgotAccountLimiter = rateLimit({
@@ -85,6 +154,7 @@ const forgotAccountLimiter = rateLimit({
   message: 'Too many password reset requests. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:forgot-acct:'),
   keyGenerator(req) {
     const email = String((req.body && req.body.email) || '').trim().toLowerCase();
     if (email) return `forgot:${email}`;
@@ -98,6 +168,7 @@ const resetPasswordLimiter = rateLimit({
   message: 'Too many password reset attempts. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:reset:'),
 });
 
 // Invite links. Tokens are 256-bit, so these are about load and noise, not
@@ -110,6 +181,7 @@ const invitePageLimiter = rateLimit({
   message: 'Too many requests. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:invite-page:'),
 });
 
 const inviteCheckLimiter = rateLimit({
@@ -118,6 +190,7 @@ const inviteCheckLimiter = rateLimit({
   message: 'Too many invite checks. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:invite-check:'),
 });
 
 const inviteAcceptLimiter = rateLimit({
@@ -126,6 +199,34 @@ const inviteAcceptLimiter = rateLimit({
   message: 'Too many invite attempts. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:invite-accept:'),
+});
+
+// Public shelter applications. Real charities apply once; this keeps the
+// platform owner's queue free of floods.
+const shelterApplyLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  max: LIMITS.shelterApply,
+  message: MSG.shelterApply,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: storeFor('rl:shelter-apply:'),
+});
+
+const shelterApplyEmailLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  max: LIMITS.shelterApplyEmail,
+  message: MSG.shelterApplyEmail,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: storeFor('rl:shelter-apply-email:'),
+  keyGenerator(req) {
+    const email = String((req.body && req.body.contact_email) || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\r\n]/g, '');
+    return email ? `apply:${email}` : ipKeyGenerator(req.ip);
+  },
 });
 
 const messageLimiter = rateLimit({
@@ -134,22 +235,25 @@ const messageLimiter = rateLimit({
   message: 'Too many message sends. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:message:'),
 });
 
 const groupBookingLimiter = rateLimit({
   windowMs: WINDOW_MS,
   max: LIMITS.groupBooking,
-  message: 'Too many group booking requests. Please try again later.',
+  message: MSG.groupBooking,
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:group:'),
 });
 
 const groupBookingEmailLimiter = rateLimit({
   windowMs: 24 * 60 * 60 * 1000,
   max: LIMITS.groupBookingEmail,
-  message: 'Too many group booking requests for this email. Try again tomorrow.',
+  message: MSG.groupBookingEmail,
   standardHeaders: true,
   legacyHeaders: false,
+  store: storeFor('rl:group-email:'),
   keyGenerator(req) {
     const email = String((req.body && req.body.contact_email) || '')
       .trim()
@@ -162,6 +266,7 @@ const groupBookingEmailLimiter = rateLimit({
 const pushTestLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: LIMITS.pushTest,
+  store: storeFor('rl:push-test:'),
   keyGenerator: (req) => {
     if (req.session && req.session.userId) return `user:${req.session.userId}`;
     return ipKeyGenerator(req.ip || 'anon');
@@ -175,16 +280,21 @@ pushTestLimiter.max = LIMITS.pushTest;
 module.exports = {
   LIMITS,
   WINDOW_MS,
+  useSharedStore,
   loginLimiter,
   loginAccountLimiter,
+  twoFactorAccountLimiter,
   apiLimiter,
   registerLimiter,
+  registerEmailLimiter,
   forgotPasswordLimiter,
   forgotAccountLimiter,
   resetPasswordLimiter,
   invitePageLimiter,
   inviteCheckLimiter,
   inviteAcceptLimiter,
+  shelterApplyLimiter,
+  shelterApplyEmailLimiter,
   groupBookingLimiter,
   groupBookingEmailLimiter,
   messageLimiter,

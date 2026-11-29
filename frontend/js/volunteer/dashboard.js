@@ -38,10 +38,14 @@ const documentLabelInput = document.getElementById('documentLabel');
 const documentUploadMessage = document.getElementById('documentUploadMessage');
 const icalFeedDetailsEl = document.getElementById('icalFeedDetails');
 const copyIcalButton = document.getElementById('copyIcalButton');
+const resetIcalButton = document.getElementById('resetIcalButton');
 const appleCalLink = document.getElementById('appleCalLink');
 const googleCalLink = document.getElementById('googleCalLink');
 const logoutButton = document.getElementById('logoutButton');
 const exportHoursCsvButton = document.getElementById('exportHoursCsvButton');
+const exportMyDataButton = document.getElementById('exportMyDataButton');
+const exportMyDataJsonButton = document.getElementById('exportMyDataJsonButton');
+const exportMyDataZipButton = document.getElementById('exportMyDataZipButton');
 let icalUrl = '';
 let impactSnapshot = null;
 let displayName = 'Volunteer';
@@ -69,6 +73,43 @@ function setImpactStats(stats = {}) {
   if (currentStreakEl) currentStreakEl.textContent = stats.currentStreak ?? 0;
 }
 
+async function loadShelterAnnouncements() {
+  const section = document.getElementById('shelterAnnouncementsSection');
+  const list = document.getElementById('shelterAnnouncementsList');
+  if (!section || !list) return;
+  try {
+    const res = await apiRequest('/announcements', { method: 'GET' });
+    if (!res.ok) {
+      section.hidden = true;
+      return;
+    }
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      section.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    list.innerHTML = items
+      .map((item) => {
+        const posted = item.posted_on ? String(item.posted_on).slice(0, 10) : '';
+        const expires = item.expires_on ? String(item.expires_on).slice(0, 10) : '';
+        return `<li>
+          <strong>${escapeHtml(item.title || 'Notice')}</strong>
+          <p>${escapeHtml(item.body || '')}</p>
+          <p class="announcement-meta">Posted ${escapeHtml(posted)}${
+            expires ? ` · Until ${escapeHtml(expires)}` : ''
+          }</p>
+        </li>`;
+      })
+      .join('');
+    section.hidden = false;
+  } catch (error) {
+    console.error('[Dashboard] announcements error:', error);
+    section.hidden = true;
+  }
+}
+
 async function loadOnboardingChecklist() {
   const el = document.getElementById('onboardingChecklist');
   if (!el) return;
@@ -93,13 +134,83 @@ async function loadOnboardingChecklist() {
   }
 }
 
+async function loadInductionChecklist() {
+  const card = document.getElementById('inductionChecklistCard');
+  const el = document.getElementById('inductionChecklist');
+  const summaryEl = document.getElementById('inductionChecklistSummary');
+  if (!card || !el) return;
+  try {
+    const res = await apiRequest('/induction-checklist/me', { method: 'GET' });
+    if (!res.ok) {
+      card.hidden = true;
+      return;
+    }
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    if (summaryEl) {
+      summaryEl.textContent = `${data.doneCount || 0} of ${data.total || 0} complete`;
+    }
+    el.innerHTML = `<ul>${items
+      .map((item) => `<li>${item.done ? '\u2713' : '\u25cb'} ${escapeHtml(item.title)}</li>`)
+      .join('')}</ul>`;
+  } catch (error) {
+    console.error('[Dashboard] induction checklist error:', error);
+    card.hidden = true;
+  }
+}
+
+async function loadBuddy() {
+  const card = document.getElementById('buddyCard');
+  const el = document.getElementById('buddyDetails');
+  if (!card || !el) return;
+  try {
+    const res = await apiRequest('/buddy/me', { method: 'GET' });
+    if (!res.ok) {
+      card.hidden = true;
+      return;
+    }
+    const data = await res.json();
+    const lines = [];
+    if (data.as_volunteer?.buddy?.name) {
+      lines.push(
+        `<p>Your buddy is <strong>${escapeHtml(data.as_volunteer.buddy.name)}</strong>.</p>`
+      );
+    }
+    const mentees = Array.isArray(data.as_buddy) ? data.as_buddy : [];
+    if (mentees.length) {
+      const names = mentees
+        .map((row) => escapeHtml(row.volunteer?.name || 'a volunteer'))
+        .join(', ');
+      lines.push(
+        `<p>You are a buddy for <strong>${names}</strong>.</p>`
+      );
+    }
+    if (!lines.length) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    el.innerHTML = lines.join('');
+  } catch (error) {
+    console.error('[Dashboard] buddy error:', error);
+    card.hidden = true;
+  }
+}
+
 function renderBadges(badges = {}) {
   if (badgesListEl) {
     const earned = badges.earned || [];
     if (!earned.length) {
       badgesListEl.innerHTML = '<p>No badges earned yet — your first shift unlocks First Step.</p>';
     } else {
-      badgesListEl.innerHTML = earned.map((b) => `<span style="display:inline-block;margin:0.25rem 0.35rem 0.25rem 0;padding:0.35rem 0.6rem;background:#e8f5e9;border-radius:4px;">${escapeHtml(b.emoji || '')} ${escapeHtml(b.label)}</span>`).join('');
+      badgesListEl.innerHTML = earned
+        .map((b) => `<span class="badge-chip">${escapeHtml(b.label)}</span>`)
+        .join('');
     }
   }
   if (nextBadgeProgressEl) {
@@ -483,17 +594,13 @@ async function handleDocumentUpload(event) {
     setDocUploadMessage('Network error while uploading', 'error');
   }
 }
-async function fetchAndDisplayIcalFeed() {
+function renderIcalFeed(data) {
   if (!icalFeedDetailsEl) return;
-  try {
-    const res = await apiRequest('/me/ical-feed', { method: 'GET' });
-    if (!res.ok) { icalFeedDetailsEl.textContent = 'Unable to load calendar feed.'; return; }
-    const data = await res.json();
-    icalUrl = data.url || '';
-    icalFeedDetailsEl.replaceChildren();
-    if (!icalUrl) { icalFeedDetailsEl.textContent = 'Feed unavailable.'; return; }
+  icalUrl = data?.url || '';
+  icalFeedDetailsEl.replaceChildren();
+  if (icalUrl) {
     const intro = document.createElement('p');
-    intro.textContent = 'Subscribe in your calendar app using the buttons below.';
+    intro.textContent = 'Subscribe in your calendar app using the buttons below. Reset the link if it was shared by mistake.';
     const input = document.createElement('input');
     input.type = 'text';
     input.readOnly = true;
@@ -504,10 +611,49 @@ async function fetchAndDisplayIcalFeed() {
     const links = buildCalendarSubscribeUrls(icalUrl);
     if (appleCalLink) { appleCalLink.href = links.apple; appleCalLink.hidden = false; }
     if (googleCalLink) { googleCalLink.href = links.google; googleCalLink.hidden = false; }
+    if (copyIcalButton) copyIcalButton.hidden = false;
+    return;
+  }
+  if (appleCalLink) appleCalLink.hidden = true;
+  if (googleCalLink) googleCalLink.hidden = true;
+  if (copyIcalButton) copyIcalButton.hidden = true;
+  if (data?.configured) {
+    icalFeedDetailsEl.textContent = 'Your private calendar feed is active. Reset the link to copy a new subscribe URL (the old one stops working).';
+    return;
+  }
+  icalFeedDetailsEl.textContent = 'Feed unavailable.';
+}
+
+async function fetchAndDisplayIcalFeed() {
+  if (!icalFeedDetailsEl) return;
+  try {
+    const res = await apiRequest('/me/ical-feed', { method: 'GET' });
+    if (!res.ok) { icalFeedDetailsEl.textContent = 'Unable to load calendar feed.'; return; }
+    renderIcalFeed(await res.json());
   } catch (error) {
     console.error('[Dashboard] ical feed error:', error);
     icalFeedDetailsEl.textContent = 'Unable to load calendar feed.';
   }
+}
+
+function resetIcalFeed() {
+  if (!icalFeedDetailsEl) return;
+  showConfirm({
+    heading: 'Reset calendar link?',
+    body: 'The current subscribe URL will stop working. Calendar apps will need the new link.',
+    confirmText: 'Reset link',
+    cancelText: 'Keep link',
+    onConfirm: async () => {
+      try {
+        const res = await apiRequest('/me/ical-feed/reset', { method: 'POST' });
+        if (!res.ok) { icalFeedDetailsEl.textContent = 'Unable to reset calendar feed.'; return; }
+        renderIcalFeed(await res.json());
+      } catch (error) {
+        console.error('[Dashboard] ical feed reset error:', error);
+        icalFeedDetailsEl.textContent = 'Unable to reset calendar feed.';
+      }
+    },
+  });
 }
 function setExportButtonLoading(loading) {
   if (!exportHoursCsvButton) return;
@@ -541,6 +687,43 @@ async function exportMyHoursCSV() {
     setExportButtonLoading(false);
   }
 }
+
+async function exportMyData(format = 'json') {
+  const buttons = [exportMyDataButton, exportMyDataJsonButton, exportMyDataZipButton].filter(Boolean);
+  buttons.forEach((btn) => {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+  });
+  try {
+    const qs = format === 'zip' ? '?format=zip' : '';
+    const response = await fetch(`${API_URL}/volunteer/data-export${qs}`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const blob = await response.blob();
+    const fallback = format === 'zip'
+      ? `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.zip`
+      : `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = getFilenameFromDisposition(response.headers.get('Content-Disposition')) || fallback;
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+  } catch (error) {
+    console.error('[Dashboard] exportMyData error:', error);
+    alert('Unable to download your data right now. Please try again.');
+  } finally {
+    buttons.forEach((btn) => {
+      btn.disabled = false;
+      btn.setAttribute('aria-busy', 'false');
+    });
+  }
+}
 async function init() {
   mountInstallPrompt(document.getElementById('installPrompt'));
   mountPushToggle(document.getElementById('pushToggle'));
@@ -551,6 +734,9 @@ async function init() {
     userNameEl.textContent = displayName;
   }
   await loadOnboardingChecklist();
+  await loadShelterAnnouncements();
+  await loadInductionChecklist();
+  await loadBuddy();
   const profile = await fetchProfile();
   if (profile === null) {
     renderProfileIncomplete();
@@ -577,6 +763,24 @@ async function init() {
   documentUploadForm?.addEventListener('submit', handleDocumentUpload);
   if (logoutButton) logoutButton.addEventListener('click', (event) => { event.preventDefault(); logout(); });
   if (exportHoursCsvButton) exportHoursCsvButton.addEventListener('click', (event) => { event.preventDefault(); exportMyHoursCSV(); });
+  if (exportMyDataButton) {
+    exportMyDataButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      exportMyData('json');
+    });
+  }
+  if (exportMyDataJsonButton) {
+    exportMyDataJsonButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      exportMyData('json');
+    });
+  }
+  if (exportMyDataZipButton) {
+    exportMyDataZipButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      exportMyData('zip');
+    });
+  }
   if (downloadImpactButton) {
     downloadImpactButton.addEventListener('click', () => {
       if (!impactCanvas) return;
@@ -598,6 +802,12 @@ async function init() {
         const input = icalFeedDetailsEl.querySelector('input');
         if (input) input.select();
       }
+    });
+  }
+  if (resetIcalButton) {
+    resetIcalButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      resetIcalFeed();
     });
   }
 }

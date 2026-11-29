@@ -47,12 +47,20 @@ See `DEPLOY.md` for production setup and `ASSISI-DEMO.md` for the shelter demo s
 
 ## Vendored libraries
 
-| File | Version | Licence | Source |
-|---|---|---|---|
-| `frontend/public/css/vendor/pico-2.1.1.min.css` | 2.1.1 | MIT | https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.min.css |
-| `frontend/public/js/vendor/fullcalendar-6.1.19.min.js` | 6.1.19 | MIT | https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.js |
+Fetched on `npm install` by `scripts/ensure-vendor.js` from jsDelivr, then served
+from `/public` so CSP stays `script-src 'self'`. The install script verifies a
+pinned Subresource Integrity (SRI) sha384 digest before keeping the file. HTML
+tags that load these assets carry the same `integrity` attribute.
 
-Check Pico and FullCalendar versions once a quarter.
+| File | Version | Licence | SRI | Source |
+|---|---|---|---|---|
+| `frontend/public/css/vendor/pico-2.1.1.min.css` | 2.1.1 | MIT | `sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU` | https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.min.css |
+| `frontend/public/js/vendor/fullcalendar-6.1.19.min.js` | 6.1.19 | MIT | `sha384-LjuMvep2w70bTtVscyL+xkqhYr7Y0kTM4t5cwWMy0xOTfl5duHb7MnP6K3J3/4Mk` | https://cdn.jsdelivr.net/npm/fullcalendar@6.1.19/index.global.min.js |
+
+Pinned digests live in `scripts/vendor-manifest.js`. When bumping a version,
+update the URL, recompute the sha384, refresh the HTML `integrity` attributes,
+and run `node scripts/ensure-vendor.js`. Check Pico and FullCalendar versions
+once a quarter.
 
 ## Installing the app
 
@@ -133,15 +141,23 @@ npm test
 Test files live in `test/`; `test/helpers/mockDb.js` installs an in-memory mock
 in place of the real connection pool.
 
-### End-to-end smoke test
-For a full-stack confidence check against a **running** server (real DB, auth,
-sessions and business rules), use the smoke test. It registers a volunteer,
-creates and staffs a shift, logs and approves hours, checks badges, and exports
-a CSV — reporting pass/fail per step:
+### Post-deploy smoke (read-only)
+After a deploy, confirm public pages and APIs respond. Defaults to
+`https://shelterlink.online`. See `docs/runbooks/post-deploy-smoke.md`.
+```bash
+npm run smoke
+SMOKE_BASE_URL=http://localhost:3000 npm run smoke
+```
+
+### End-to-end smoke test (local only)
+For a full-stack confidence check against a **running** local server (real DB,
+auth, sessions and business rules), use the lifecycle smoke. It registers a
+volunteer, creates and staffs a shift, logs and approves hours, checks badges,
+and exports a CSV — reporting pass/fail per step. It refuses production.
 ```bash
 npm run db:reset     # seed data (provides the admin account it signs in as)
 npm run dev          # in one terminal
-npm run smoke        # in another terminal
+npm run smoke:e2e    # needs SMOKE_ADMIN_PASSWORD
 ```
 Each run adds one volunteer and one opportunity to the database.
 Remove those rows without wiping the demo seed: `npm run db:clean-demo`.

@@ -1,9 +1,10 @@
-import { apiRequest } from '../config.js';
+import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, logoutEverywhere } from '../auth.js';
 import { renderTagChips, getSelectedTagIds } from '../components/tagChips.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
 import { mountPushToggle } from '../components/pushToggle.js';
 import { showConfirm } from '../components/confirmDialog.js';
+import { mountSignedInDevices, mountChangePassword } from '../components/signedInDevices.js';
 
 const form = document.getElementById('profileForm');
 const messageEl = document.getElementById('message');
@@ -14,7 +15,13 @@ const interestTagsEl = document.getElementById('interestTags');
 const saveInterestsButton = document.getElementById('saveInterestsButton');
 const saveFosterButton = document.getElementById('saveFosterButton');
 const saveAwayButton = document.getElementById('saveAwayButton');
+const saveUsualAvailabilityButton = document.getElementById('saveUsualAvailabilityButton');
+const saveMarketingButton = document.getElementById('saveMarketingButton');
+const saveEmergencyContactButton = document.getElementById('saveEmergencyContactButton');
 const awayUntilInput = document.getElementById('away_until');
+const marketingConsentInput = document.getElementById('marketing_consent');
+const usualAvailabilityTable = document.getElementById('usualAvailabilityTable');
+const usualAvailabilityStatus = document.getElementById('usualAvailabilityStatus');
 
 const FOSTER_BOOL_FIELDS = [
   'has_garden',
@@ -174,14 +181,24 @@ function renderCustomFields(fields = [], valuesById = {}) {
   });
 }
 
+function collectEmergencyContactFields(formElement) {
+  const data = new FormData(formElement);
+  return {
+    emergency_contact_name: data.get('emergency_contact_name'),
+    emergency_contact_relationship: data.get('emergency_contact_relationship'),
+    emergency_contact_phone: data.get('emergency_contact_phone'),
+  };
+}
+
 function formDataToPayload(formElement) {
   const data = new FormData(formElement);
   return {
     date_of_birth: data.get('date_of_birth'),
     address: data.get('address'),
-    emergency_contact: data.get('emergency_contact'),
+    ...collectEmergencyContactFields(formElement),
     skills: data.get('skills'),
     availability: data.get('availability'),
+    marketing_consent: marketingConsentInput?.checked ? 1 : 0,
     custom_fields: collectCustomFieldValues(),
     tag_ids: getSelectedTagIds(interestTagsEl),
     ...collectFosterFields(formElement),
@@ -215,7 +232,10 @@ function setFormViewOnly(isViewOnly) {
     if (el.type === 'hidden') return;
     const inFoster = el.closest('#fosterHomeSection');
     const inAway = el.closest('#awayModeSection');
-    if (inFoster || inAway) {
+    const inUsual = el.closest('#usualAvailabilitySection');
+    const inMarketing = el.closest('#marketingConsentSection');
+    const inEmergency = el.closest('#emergencyContactSection');
+    if (inFoster || inAway || inUsual || inMarketing || inEmergency) {
       el.readOnly = false;
       el.disabled = false;
       return;
@@ -327,12 +347,77 @@ async function saveAwayMode() {
   }
 }
 
+async function saveEmergencyContact() {
+  setMessage();
+  clearFormErrors(form);
+  if (!form) return;
+  const payload = collectEmergencyContactFields(form);
+  const errors = [];
+  if (!payload.emergency_contact_name) {
+    errors.push({ field: 'emergency_contact_name', message: 'Enter the emergency contact name.' });
+  }
+  if (!payload.emergency_contact_relationship) {
+    errors.push({
+      field: 'emergency_contact_relationship',
+      message: 'Enter the relationship to this person.',
+    });
+  }
+  if (!payload.emergency_contact_phone) {
+    errors.push({ field: 'emergency_contact_phone', message: 'Enter the emergency contact phone.' });
+  }
+  if (errors.length) {
+    showFormErrors(form, errors);
+    return;
+  }
+  try {
+    const response = await apiRequest('/volunteer/profile', {
+      method: 'PUT',
+      body: payload,
+    });
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      setMessage('error', errorBody?.error || 'Failed to save emergency contact');
+      return;
+    }
+    setMessage('success', 'Emergency contact updated.');
+  } catch (error) {
+    console.error('[Profile] saveEmergencyContact error:', error);
+    setMessage('error', 'Network error while saving emergency contact');
+  }
+}
+
+async function saveMarketingConsent() {
+  setMessage();
+  try {
+    const response = await apiRequest('/volunteer/profile', {
+      method: 'PUT',
+      body: { marketing_consent: marketingConsentInput?.checked ? 1 : 0 },
+    });
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      setMessage('error', errorBody?.error || 'Failed to save newsletter preference');
+      return;
+    }
+    setMessage(
+      'success',
+      marketingConsentInput?.checked
+        ? 'You are opted in to the shelter newsletter.'
+        : 'Newsletter preference cleared. You will not receive marketing emails.'
+    );
+  } catch (error) {
+    console.error('[Profile] saveMarketingConsent error:', error);
+    setMessage('error', 'Network error while saving newsletter preference');
+  }
+}
+
 function collectNotificationPrefs() {
   return {
     prefer_urgent: document.getElementById('prefer_urgent')?.checked ? 1 : 0,
     prefer_reminders: document.getElementById('prefer_reminders')?.checked ? 1 : 0,
     prefer_threads: document.getElementById('prefer_threads')?.checked ? 1 : 0,
     prefer_fosters: document.getElementById('prefer_fosters')?.checked ? 1 : 0,
+    quiet_hours_start: document.getElementById('quiet_hours_start')?.value || null,
+    quiet_hours_end: document.getElementById('quiet_hours_end')?.value || null,
   };
 }
 
@@ -349,6 +434,18 @@ function fillNotificationPrefs(prefs = {}) {
     const raw = prefs[id];
     el.checked = raw == null ? Boolean(fallback) : Number(raw) === 1;
   });
+  const startEl = document.getElementById('quiet_hours_start');
+  const endEl = document.getElementById('quiet_hours_end');
+  if (startEl) {
+    startEl.value = prefs.quiet_hours_start
+      ? String(prefs.quiet_hours_start).slice(0, 5)
+      : '';
+  }
+  if (endEl) {
+    endEl.value = prefs.quiet_hours_end
+      ? String(prefs.quiet_hours_end).slice(0, 5)
+      : '';
+  }
 }
 
 async function loadNotificationPrefs() {
@@ -386,6 +483,72 @@ async function saveNotificationPrefs() {
   }
 }
 
+function collectUsualAvailabilitySlots() {
+  if (!usualAvailabilityTable) return [];
+  const slots = [];
+  usualAvailabilityTable.querySelectorAll('tbody tr[data-weekday]').forEach((row) => {
+    const weekday = row.getAttribute('data-weekday');
+    row.querySelectorAll('input[type="checkbox"][data-part]').forEach((input) => {
+      if (input.checked) {
+        slots.push({ weekday, part_of_day: input.getAttribute('data-part') });
+      }
+    });
+  });
+  return slots;
+}
+
+function fillUsualAvailability(slots = []) {
+  if (!usualAvailabilityTable) return;
+  const selected = new Set(
+    (slots || []).map((s) => `${s.weekday}:${s.part_of_day}`)
+  );
+  usualAvailabilityTable.querySelectorAll('tbody tr[data-weekday]').forEach((row) => {
+    const weekday = row.getAttribute('data-weekday');
+    row.querySelectorAll('input[type="checkbox"][data-part]').forEach((input) => {
+      const key = `${weekday}:${input.getAttribute('data-part')}`;
+      input.checked = selected.has(key);
+    });
+  });
+}
+
+async function loadUsualAvailability() {
+  try {
+    const res = await apiRequest('/volunteer/usual-availability', { method: 'GET' });
+    if (!res.ok) return;
+    const body = await res.json();
+    fillUsualAvailability(body.slots || []);
+  } catch (error) {
+    console.error('[Profile] loadUsualAvailability error:', error);
+  }
+}
+
+async function saveUsualAvailability() {
+  setMessage();
+  if (usualAvailabilityStatus) usualAvailabilityStatus.textContent = '';
+  try {
+    const res = await apiRequest('/volunteer/usual-availability', {
+      method: 'PUT',
+      body: { slots: collectUsualAvailabilitySlots() },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMessage('error', body.error || 'Failed to save usual days');
+      return;
+    }
+    fillUsualAvailability(body.slots || []);
+    const count = (body.slots || []).length;
+    const note =
+      count === 0
+        ? 'Usual days cleared.'
+        : `Saved ${count} usual day${count === 1 ? '' : 's'}.`;
+    setMessage('success', note);
+    if (usualAvailabilityStatus) usualAvailabilityStatus.textContent = note;
+  } catch (error) {
+    console.error('[Profile] saveUsualAvailability error:', error);
+    setMessage('error', 'Network error while saving usual days');
+  }
+}
+
 async function checkExistingProfile() {
   try {
     const res = await apiRequest('/volunteer/profile', { method: 'GET' });
@@ -410,6 +573,8 @@ async function checkExistingProfile() {
       if (saveInterestsButton) saveInterestsButton.hidden = false;
       if (saveFosterButton) saveFosterButton.hidden = false;
       if (saveAwayButton) saveAwayButton.hidden = false;
+      if (saveMarketingButton) saveMarketingButton.hidden = false;
+      if (saveEmergencyContactButton) saveEmergencyContactButton.hidden = false;
       return profile;
     }
 
@@ -419,6 +584,8 @@ async function checkExistingProfile() {
     if (saveInterestsButton) saveInterestsButton.hidden = false;
     if (saveFosterButton) saveFosterButton.hidden = false;
     if (saveAwayButton) saveAwayButton.hidden = false;
+    if (saveMarketingButton) saveMarketingButton.hidden = false;
+    if (saveEmergencyContactButton) saveEmergencyContactButton.hidden = false;
     return profile;
   } catch (error) {
     console.error('[Profile] checkExistingProfile error:', error);
@@ -436,8 +603,17 @@ async function handleSubmit(event) {
   const payload = formDataToPayload(form);
   const errors = [];
   if (!payload.date_of_birth) errors.push({ field: 'date_of_birth', message: 'Enter your date of birth.' });
-  if (!payload.emergency_contact) {
-    errors.push({ field: 'emergency_contact', message: 'Enter an emergency contact name and phone number.' });
+  if (!payload.emergency_contact_name) {
+    errors.push({ field: 'emergency_contact_name', message: 'Enter the emergency contact name.' });
+  }
+  if (!payload.emergency_contact_relationship) {
+    errors.push({
+      field: 'emergency_contact_relationship',
+      message: 'Enter the relationship to this person.',
+    });
+  }
+  if (!payload.emergency_contact_phone) {
+    errors.push({ field: 'emergency_contact_phone', message: 'Enter the emergency contact phone.' });
   }
   if (!payload.address) errors.push({ field: 'address', message: 'Enter your address.' });
   if (!payload.availability) errors.push({ field: 'availability', message: 'Select your availability.' });
@@ -469,10 +645,57 @@ async function handleSubmit(event) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function loadBuddy() {
+  const card = document.getElementById('buddyProfileCard');
+  const el = document.getElementById('buddyProfileDetails');
+  if (!card || !el) return;
+  try {
+    const res = await apiRequest('/buddy/me', { method: 'GET' });
+    if (!res.ok) {
+      card.hidden = true;
+      return;
+    }
+    const data = await res.json();
+    const lines = [];
+    if (data.as_volunteer?.buddy?.name) {
+      lines.push(
+        `<p>Your buddy is <strong>${escapeHtml(data.as_volunteer.buddy.name)}</strong>.</p>`
+      );
+    }
+    const mentees = Array.isArray(data.as_buddy) ? data.as_buddy : [];
+    if (mentees.length) {
+      const names = mentees
+        .map((row) => escapeHtml(row.volunteer?.name || 'a volunteer'))
+        .join(', ');
+      lines.push(`<p>You are a buddy for <strong>${names}</strong>.</p>`);
+    }
+    if (!lines.length) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    el.innerHTML = lines.join('');
+  } catch (error) {
+    console.error('[Profile] buddy error:', error);
+    card.hidden = true;
+  }
+}
+
 async function init() {
   await requireAuth();
   setDateBounds();
   const existingProfile = await checkExistingProfile();
+  await loadBuddy();
+  await loadUsualAvailability();
 
   if (!existingProfile) {
     await loadCustomFields();
@@ -492,9 +715,24 @@ async function init() {
     saveFosterHome();
   });
 
+  saveUsualAvailabilityButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    saveUsualAvailability();
+  });
+
   saveAwayButton?.addEventListener('click', (event) => {
     event.preventDefault();
     saveAwayMode();
+  });
+
+  saveMarketingButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    saveMarketingConsent();
+  });
+
+  saveEmergencyContactButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    saveEmergencyContact();
   });
 
   document.getElementById('savePrefsButton')?.addEventListener('click', (event) => {
@@ -512,11 +750,73 @@ async function init() {
     });
   });
   await mountPushToggle(document.getElementById('pushToggle'));
+  mountChangePassword(document.getElementById('changePassword'));
+  mountSignedInDevices(document.getElementById('signedInDevices')).catch(() => {});
 
   await loadNotificationPrefs();
   if (existingProfile) {
     fillNotificationPrefs(existingProfile);
   }
+
+  bindMyDataExport();
+}
+
+function getFilenameFromDisposition(contentDisposition) {
+  const match = /filename="?([^"]+)"?/i.exec(contentDisposition || '');
+  return match?.[1] || null;
+}
+
+async function downloadMyData(format) {
+  const jsonBtn = document.getElementById('exportMyDataJsonButton');
+  const zipBtn = document.getElementById('exportMyDataZipButton');
+  const msg = document.getElementById('exportMyDataMessage');
+  const buttons = [jsonBtn, zipBtn].filter(Boolean);
+  buttons.forEach((btn) => {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+  });
+  if (msg) msg.textContent = 'Preparing download…';
+  try {
+    const qs = format === 'zip' ? '?format=zip' : '';
+    const response = await fetch(`${API_URL}/volunteer/data-export${qs}`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const blob = await response.blob();
+    const fallback = format === 'zip'
+      ? `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.zip`
+      : `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = getFilenameFromDisposition(response.headers.get('Content-Disposition')) || fallback;
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+    if (msg) msg.textContent = 'Download started.';
+  } catch (error) {
+    console.error('[Profile] downloadMyData error:', error);
+    if (msg) msg.textContent = 'Unable to download your data right now. Please try again.';
+  } finally {
+    buttons.forEach((btn) => {
+      btn.disabled = false;
+      btn.setAttribute('aria-busy', 'false');
+    });
+  }
+}
+
+function bindMyDataExport() {
+  document.getElementById('exportMyDataJsonButton')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    downloadMyData('json');
+  });
+  document.getElementById('exportMyDataZipButton')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    downloadMyData('zip');
+  });
 }
 
 document.addEventListener('DOMContentLoaded', init);

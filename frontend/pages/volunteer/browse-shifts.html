@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="/public/manifest.webmanifest" />
     <title>Browse shifts - ShelterLink</title>
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
     <link rel="stylesheet" href="/public/css/opportunity-modal.css" />
     <style>
@@ -44,6 +44,17 @@
       }
       .clear-filters-wrap {
         margin-top: 0.75rem;
+      }
+      .browse-eligibility-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+        font-size: var(--text-sm);
+      }
+      .browse-eligibility-toggle input {
+        width: auto;
+        margin: 0;
       }
 
       .opportunities-grid {
@@ -170,10 +181,16 @@
             </select>
           </label>
         </div>
+        <label for="filter_show_ineligible" class="browse-eligibility-toggle">
+          <input type="checkbox" id="filter_show_ineligible" name="show_ineligible" />
+          Show shifts I am not eligible for
+        </label>
         <div class="clear-filters-wrap" id="clearFiltersWrap" style="display: none;">
           <button type="button" id="clearFiltersButton" class="secondary button-secondary">Clear All Filters</button>
         </div>
       </section>
+
+      <div id="closedDays"></div>
 
       <p id="shiftsStatus" class="browse-status" role="status">Loading shifts…</p>
 

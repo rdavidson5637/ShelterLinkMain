@@ -199,9 +199,8 @@ export function showOpportunityModal(opportunity, options = {}) {
     const names = requiredQuals.map((q) => escapeHtml(q.name)).join(', ');
     let html = `<p>requires: ${names}</p>`;
     if (missingQualifications.length) {
-      html += `<p class="opportunity-modal-unqualified">You are missing: ${missingQualifications
-        .map((q) => escapeHtml(q.name))
-        .join(', ')}</p>`;
+      const names = missingQualifications.map((q) => escapeHtml(q.name)).join(', ');
+      html += `<p class="opportunity-modal-unqualified">Not eligible for this shift. You need: ${names}</p>`;
     }
     qualsBody.innerHTML = html;
     qualsSection.hidden = false;
@@ -217,7 +216,7 @@ export function showOpportunityModal(opportunity, options = {}) {
     animalsBody.innerHTML = animals
       .map((a) => {
         const photo = a.photo_filename
-          ? `<img class="opportunity-modal-animal-thumb" src="/api/animals/${Number(a.id)}/photo" alt="" width="56" height="56" />`
+          ? `<img class="opportunity-modal-animal-thumb" src="/api/animals/${Number(a.id)}/photo" alt="" aria-hidden="true" width="56" height="56" />`
           : '';
         const handling = a.handling_notes
           ? `<p class="opportunity-modal-handling"><strong>Handling:</strong> ${escapeHtml(a.handling_notes)}</p>`

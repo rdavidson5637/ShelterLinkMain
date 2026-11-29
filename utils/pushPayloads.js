@@ -76,6 +76,36 @@ function buildThreadPayload(source = {}) {
   };
 }
 
+function buildWaitlistOfferPayload(source = {}) {
+  const shiftTitle = truncate(source.opportunity_title || source.title || 'a shift', 80);
+  const hours = Number(source.hours) || 12;
+  const claimUrl = sameOriginPath(
+    source.claimUrl || source.url || '/pages/volunteer/claim-waitlist.html'
+  );
+  return {
+    title: `Place available: ${shiftTitle}`,
+    body: truncate(`You have ${hours} hours to claim this waitlist place.`, 140),
+    url: claimUrl,
+    type: 'waitlist_offer',
+    tag: `waitlist-offer-${source.offer_id || source.id || ''}`,
+  };
+}
+
+function buildTrainingRefresherPayload(source = {}) {
+  const name =
+    truncate(source.qualification_name || source.qualificationName || 'your training', 80) ||
+    'your training';
+  const expiresAt = truncate(source.expiresAt || source.expires_at || 'soon', 40);
+  const warnDays = Number(source.warnDays) || 14;
+  return {
+    title: `Training expires in ${warnDays} days`,
+    body: truncate(`${name} expires on ${expiresAt}. Retake it to keep booking.`, 140),
+    url: '/pages/volunteer/training.html',
+    type: 'training_refresher',
+    tag: `training-refresher-${source.volunteer_qualification_id || source.id || ''}`,
+  };
+}
+
 function buildFosterPayload(source = {}) {
   const species = truncate(source.species || source.animal_species || 'An animal', 40) || 'An animal';
   const date = formatShelterDate(source.needed_from || source.neededFrom || source.date || '');
@@ -96,4 +126,6 @@ module.exports = {
   buildReminderPayload,
   buildThreadPayload,
   buildFosterPayload,
+  buildWaitlistOfferPayload,
+  buildTrainingRefresherPayload,
 };

@@ -12,12 +12,12 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Volunteer directory - ShelterLink</title>
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
-  <body>
+  <body class="staff-app">
     <a class="skip-link" href="#main">Skip to main content</a>
-        <header class="site-header">
+    <header class="site-header">
       <nav class="site-nav container" aria-label="Account">
         <a class="site-brand" href="/pages/admin/dashboard.html">
           <span class="brand-mark" aria-hidden="true"></span>
@@ -31,46 +31,85 @@
     <main id="main" class="container dashboard-layout">
       <aside id="admin-nav" class="sidebar-nav"></aside>
       <div class="dashboard-main">
-      <section>
-        <h1>Volunteer Directory</h1>
+      <section class="page-lede">
+        <h1>Volunteer directory</h1>
+        <p>Search profiles, hours, and approval status in one table.</p>
       </section>
 
-      <!-- Filter Section -->
-      <section>
-        <div class="grid" style="grid-template-columns: 2fr 1fr; gap: 1rem;">
-          <label for="searchInput">
-            Search by name or email
-            <input type="text" id="searchInput" name="search" placeholder="Search volunteers..." />
-          </label>
-          <label for="statusFilter">
-            Filter by approval status
-            <select id="statusFilter" name="status">
-              <option value="all">All</option>
-              <option value="approved">Approved</option>
-              <option value="pending">Pending</option>
-            </select>
-          </label>
-        </div>
+      <ul class="export-list">
+        <li>
+          <div>
+            <h2>Newsletter audience</h2>
+            <p>Download volunteers who opted in to marketing emails, with the consent date.</p>
+          </div>
+          <div class="export-actions">
+            <button id="exportNewsletterAudienceButton" type="button">Export newsletter audience CSV</button>
+          </div>
+        </li>
+        <li data-admin-only hidden>
+          <div>
+            <h2>Import from a spreadsheet</h2>
+            <p>Add volunteers from a CSV, checked row by row before saving. Nobody is emailed until you send invites below.</p>
+          </div>
+          <div class="export-actions">
+            <a role="button" href="/pages/admin/volunteer-import.html">Import volunteers CSV</a>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h2>Merge duplicates</h2>
+            <p>Combine two volunteer accounts at this shelter. Bookings, notes, qualifications and membership move onto the kept record; the duplicate is archived.</p>
+          </div>
+          <div class="export-actions">
+            <a role="button" class="secondary" href="/pages/admin/volunteer-merge.html">Merge duplicate volunteers</a>
+          </div>
+        </li>
+      </ul>
+
+      <section class="filter-bar" aria-label="Filters">
+        <label for="searchInput">
+          Search by name or email
+          <input type="text" id="searchInput" name="search" placeholder="Search volunteers..." />
+        </label>
+        <label for="statusFilter">
+          Filter by approval status
+          <select id="statusFilter" name="status">
+            <option value="all">All</option>
+            <option value="approved">Approved</option>
+            <option value="pending">Pending</option>
+            <option value="not_invited">Not yet invited</option>
+          </select>
+        </label>
       </section>
 
-      <!-- Volunteers Table -->
       <section>
         <div id="message" role="status" aria-live="polite"></div>
-        <div class="table-wrapper directory-table">
+        <div class="invite-bar" id="inviteBar" hidden>
+          <p id="inviteSelectionCount">Tick imported volunteers to send them a link to set their password.</p>
+          <button type="button" id="sendInvitesButton" disabled>Send set-password invites</button>
+        </div>
+        <div class="table-wrapper staff-dense directory-table">
           <table>
-            <caption>Registered volunteers</caption>
-            <thead>
+            <caption>Registered volunteers. Attendance counts cover shifts in the last 12 months and are visible to staff only.</caption>
+            <thead id="volunteersTableHead">
               <tr>
-                <th scope="col">Volunteer</th>
-                <th scope="col">Phone</th>
-                <th scope="col">Status</th>
-                <th scope="col">Total hours</th>
-                <th scope="col">No-shows</th>
-                <th scope="col">Actions</th>
+                <th scope="col" rowspan="2"><span class="visually-hidden">Select for invite</span></th>
+                <th scope="col" rowspan="2" data-sort-key="name" aria-sort="ascending"><button type="button" class="sort-button">Volunteer</button></th>
+                <th scope="col" rowspan="2">Phone</th>
+                <th scope="col" rowspan="2">Emergency contact</th>
+                <th scope="col" rowspan="2">Status</th>
+                <th scope="colgroup" colspan="4" class="column-group">Last 12 months</th>
+                <th scope="col" rowspan="2">Actions</th>
+              </tr>
+              <tr>
+                <th scope="col" class="numeric-cell" data-sort-key="attended_12m" aria-sort="none"><button type="button" class="sort-button">Attended</button></th>
+                <th scope="col" class="numeric-cell" data-sort-key="no_shows_12m" aria-sort="none"><button type="button" class="sort-button">No-shows</button></th>
+                <th scope="col" class="numeric-cell" data-sort-key="late_cancellations_12m" aria-sort="none"><button type="button" class="sort-button">Late cancellations</button></th>
+                <th scope="col" class="numeric-cell" data-sort-key="hours_12m" aria-sort="none"><button type="button" class="sort-button">Hours</button></th>
               </tr>
             </thead>
             <tbody id="volunteersTableBody">
-              <tr><td colspan="6">Loading volunteers...</td></tr>
+              <tr><td colspan="10">Loading volunteers...</td></tr>
             </tbody>
           </table>
         </div>
@@ -83,7 +122,7 @@
     <dialog id="profileModal" aria-labelledby="profile-modal-title">
       <article>
         <header>
-          <strong id="profile-modal-title">Volunteer Profile</strong>
+          <strong id="profile-modal-title">Volunteer profile</strong>
           <button aria-label="Close" rel="prev" id="closeModalButton" class="close"></button>
         </header>
         <div id="profileContent">

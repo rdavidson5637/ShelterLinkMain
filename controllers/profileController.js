@@ -3,10 +3,12 @@ const VolunteerHours = require('../models/VolunteerHours');
 const CustomField = require('../models/CustomField');
 const Tag = require('../models/Tag');
 const { calculateBadges } = require('../models/Badge');
+const Reliability = require('../models/Reliability');
 const { pool } = require('../config/database');
 const { sendVolunteerApprovalNotification } = require('../utils/emailService');
 const { isStaffOrAdmin, isAdminUser } = require('../middleware/auth');
 const { recordAudit } = require('../middleware/auditLog');
+const { INVITE_STATUS_SQL } = require('../utils/importedAccount');
 
 const REQUIRED_FIELDS = ['availability'];
 
@@ -220,6 +222,11 @@ async function getAllVolunteers(req, res) {
         vp.volunteer_type,
         vp.required_hours,
         vp.away_until,
+        vp.emergency_contact,
+        vp.emergency_contact_name,
+        vp.emergency_contact_relationship,
+        vp.emergency_contact_phone,
+        ${INVITE_STATUS_SQL} AS invite_status,
         COALESCE(SUM(CASE WHEN vh.approved = 1 THEN vh.hours ELSE 0 END), 0) AS total_hours,
         (
           SELECT COUNT(*)
@@ -231,12 +238,27 @@ async function getAllVolunteers(req, res) {
       LEFT JOIN volunteer_profiles vp ON vp.user_id = u.user_id
       LEFT JOIN volunteer_hours vh ON vh.user_id = u.user_id
       WHERE u.role = 'volunteer'
-      GROUP BY u.user_id, u.first_name, u.last_name, u.email, u.phone, vp.approved, vp.foster_approved, vp.skills, vp.availability, vp.volunteer_type, vp.required_hours, vp.away_until
+        AND u.archived_at IS NULL
+        AND u.anonymised_at IS NULL
+      GROUP BY u.user_id, u.first_name, u.last_name, u.email, u.phone, u.password, u.reset_token_expires, vp.approved, vp.foster_approved, vp.skills, vp.availability, vp.volunteer_type, vp.required_hours, vp.away_until, vp.emergency_contact, vp.emergency_contact_name, vp.emergency_contact_relationship, vp.emergency_contact_phone
       ORDER BY u.first_name, u.last_name
     `;
 
-    const [rows] = await pool.execute(sql);
-    const withId = rows.map((row) => ({ ...row, id: row.user_id }));
+    const [[rows], reliability] = await Promise.all([
+      pool.execute(sql),
+      Reliability.countsByUser(),
+    ]);
+    const withId = rows.map((row) => {
+      const counts = reliability.byUser.get(Number(row.user_id)) || Reliability.emptyCounts();
+      return {
+        ...row,
+        id: row.user_id,
+        attended_12m: counts.attended,
+        no_shows_12m: counts.no_shows,
+        late_cancellations_12m: counts.late_cancellations,
+        hours_12m: counts.hours,
+      };
+    });
     try {
       await recordAudit(req, {
         action: 'volunteer.list.view',
@@ -339,6 +361,30 @@ async function getVolunteerProfile(req, res) {
   }
 }
 
+// Staff-only attendance summary for one volunteer (SL-LATER-34). The user
+// lookup runs under row-level security, so another shelter's volunteer is a 404.
+async function getVolunteerReliability(req, res) {
+  try {
+    if (!ensureAuthenticated(req, res)) return;
+    if (!isStaffOrAdmin(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const userId = Number(req.params.userId);
+    const [users] = await pool.execute(
+      "SELECT user_id FROM users WHERE user_id = ? AND role = 'volunteer' LIMIT 1",
+      [userId]
+    );
+    if (!users.length) {
+      return res.status(404).json({ error: 'Volunteer not found' });
+    }
+    const summary = await Reliability.forVolunteer(userId);
+    return res.status(200).json(summary);
+  } catch (error) {
+    console.error('[Profile] getVolunteerReliability error:', error.message);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 async function getBadges(req, res) {
   try {
     if (!ensureAuthenticated(req, res)) return;
@@ -385,6 +431,41 @@ async function updateVolunteerServiceSettings(req, res) {
   }
 }
 
+async function updateVolunteerEmergencyContact(req, res) {
+  try {
+    if (!ensureAuthenticated(req, res)) return;
+    if (!isStaffOrAdmin(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const { userId } = req.params;
+    const body = req.body || {};
+    const result = await VolunteerProfile.update(userId, {
+      emergency_contact_name: body.emergency_contact_name,
+      emergency_contact_relationship: body.emergency_contact_relationship,
+      emergency_contact_phone: body.emergency_contact_phone,
+    });
+    if (!result) {
+      return res.status(404).json({ error: 'Profile not found' });
+    }
+    try {
+      await recordAudit(req, {
+        action: 'volunteer.emergency_contact.update',
+        entityType: 'volunteer',
+        entityId: userId,
+        detail: { user_id: Number(userId) },
+      });
+    } catch (auditError) {
+      console.error('[Profile] emergency contact audit error:', auditError.message);
+    }
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error('[Profile] updateVolunteerEmergencyContact error:', error.message);
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 module.exports = {
   createProfile,
   getProfile,
@@ -392,6 +473,8 @@ module.exports = {
   getAllVolunteers,
   updateVolunteerApproval,
   getVolunteerProfile,
+  getVolunteerReliability,
   getBadges,
   updateVolunteerServiceSettings,
+  updateVolunteerEmergencyContact,
 };

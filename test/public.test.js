@@ -106,12 +106,22 @@ test('public endpoint hides cancelled, closed, and test-titled shifts even if li
       max_volunteers: 4,
       spots_filled: 0,
     },
+    {
+      opportunity_id: 6,
+      id: 6,
+      title: 'Latest kennel clean',
+      start_date: '2099-01-06 10:00:00',
+      end_date: '2099-01-06 12:00:00',
+      status: 'open',
+      max_volunteers: 4,
+      spots_filled: 0,
+    },
   ]]);
 
   const res = makeRes();
   await publicCtrl.listPublicOpportunities({}, res);
   assert.strictEqual(res.statusCode, 200);
-  assert.deepStrictEqual(res.body.map((row) => row.title), ['Open kennel']);
+  assert.deepStrictEqual(res.body.map((row) => row.title), ['Open kennel', 'Latest kennel clean']);
 });
 
 test('public list marks full shifts as not accepting applications', async () => {
@@ -212,16 +222,23 @@ test('production public list hides smoke-test shifts', async () => {
 test('ical feed URL uses APP_URL when set', async () => {
   const prev = process.env.APP_URL;
   process.env.APP_URL = 'https://shelterlink.online';
+  const crypto = require('crypto');
+  const raw = 'a'.repeat(64);
+  const hash = crypto.createHash('sha256').update(raw, 'utf8').digest('hex');
   mock.setHandler(async (sql) => {
     if (/ical_token/i.test(sql) && /SELECT/i.test(sql)) {
-      return [[{ user_id: 3, ical_token: 'tok123' }]];
+      return [[{ user_id: 3, ical_token: hash }]];
     }
     return [{ affectedRows: 1 }];
   });
   const res = makeRes();
-  await publicCtrl.getMyIcalToken({ session: { userId: 3 }, protocol: 'http', get: () => 'localhost:3000' }, res);
+  await publicCtrl.getMyIcalToken({
+    session: { userId: 3, icalTokenRaw: raw },
+    protocol: 'http',
+    get: () => 'localhost:3000',
+  }, res);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.url, 'https://shelterlink.online/api/my-shifts.ics?token=tok123');
+  assert.equal(res.body.url, `https://shelterlink.online/api/my-shifts.ics?token=${raw}`);
   if (prev === undefined) delete process.env.APP_URL;
   else process.env.APP_URL = prev;
 });
