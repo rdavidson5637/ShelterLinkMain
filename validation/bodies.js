@@ -282,6 +282,11 @@ const guardianConsent = z
     confirm: z.union([z.literal(true), z.literal('on'), z.literal('true')]).optional(),
   })
   .strict();
+// Staff entering a paper consent form (SL-NEXT-08). confirm here is the staff
+// member confirming they hold the signed form.
+const staffGuardianConsent = guardianConsent.extend({
+  consent_date: optStr(10),
+});
 const ageSettings = z
   .object({
     min_volunteer_age: z.union([z.number().int().min(1).max(99), z.null(), z.literal('')]).optional(),
@@ -968,6 +973,7 @@ const bodies = {
   fosterApproval,
   serviceSettings,
   guardianConsent,
+  staffGuardianConsent,
   ageSettings,
   retentionSettings,
   brandSettings,

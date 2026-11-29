@@ -5,6 +5,7 @@ import { createOverflowMenu, createIdentityCell } from '../components/overflowMe
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { showConfirm } from '../components/confirmDialog.js';
 import { sortVolunteers, reliabilitySectionHtml } from './reliability.js';
+import { canRecordPaperConsent, paperConsentFormHtml, bindPaperConsentForm } from './guardian-consent-paper.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const searchInput = document.getElementById('searchInput');
@@ -775,6 +776,7 @@ async function viewProfile(userId) {
     // or under the shelter minimum.
     let guardianHtml = '';
     let guardianActive = false;
+    let guardianPaperForm = false;
     try {
       const gRes = await apiRequest(`/admin/volunteers/${userId}/guardian-consent`, { method: 'GET' });
       if (gRes.ok) {
@@ -785,10 +787,18 @@ async function viewProfile(userId) {
         } else if (g.consent_required && g.consent) {
           const c = g.consent;
           const contact = [c.guardian_phone, c.guardian_email].filter(Boolean).join(' · ');
-          guardianHtml = `<p>Given by <strong>${escapeHtml(c.guardian_name)}</strong> (${escapeHtml(c.guardian_relationship)}) on ${escapeHtml(String(c.consented_at || '').slice(0, 10))}${contact ? ` · ${escapeHtml(contact)}` : ''}.</p>
+          const source = c.recorded_by_staff ? ' Entered by staff from a paper form.' : '';
+          guardianHtml = `<p>Given by <strong>${escapeHtml(c.guardian_name)}</strong> (${escapeHtml(c.guardian_relationship)}) on ${escapeHtml(String(c.consented_at || '').slice(0, 10))}${contact ? ` · ${escapeHtml(contact)}` : ''}.${source}</p>
             <button type="button" class="secondary button-small" id="withdrawGuardianConsentBtn">Withdraw consent</button>`;
         } else if (g.consent_required) {
           guardianHtml = '<p>Under 18 with no parent or guardian consent. Cannot book shifts until it is given.</p>';
+        }
+        // SL-NEXT-08: staff can enter a consent the guardian signed on paper.
+        if (canRecordPaperConsent(g)) {
+          guardianPaperForm = true;
+          guardianHtml += paperConsentFormHtml({
+            volunteerName: profile.user_name || `${profile.first_name || ''} ${profile.last_name || ''}`.trim(),
+          });
         }
       }
     } catch {
@@ -1303,6 +1313,17 @@ async function viewProfile(userId) {
     });
 
     await loadVettingSection(userId);
+
+    if (guardianPaperForm) {
+      bindPaperConsentForm({
+        userId,
+        apiRequest,
+        onSaved: async () => {
+          setMessage('Guardian consent recorded from the paper form.', 'success');
+          await viewProfile(userId);
+        },
+      });
+    }
 
     const withdrawConsentBtn = document.getElementById('withdrawGuardianConsentBtn');
     if (withdrawConsentBtn && guardianActive) {
