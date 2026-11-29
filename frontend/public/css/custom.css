@@ -3808,3 +3808,60 @@ body.staff-app .dashboard-main > section {
   margin: 0 0 var(--section-gap);
   max-width: 40rem;
 }
+
+/* Recurring shift patterns (SL-DAY-24): flat bordered panel and dense ruled tables */
+.pattern-form-panel {
+  margin-bottom: var(--section-gap);
+}
+
+.pattern-hint {
+  margin: 0 0 1rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  max-width: var(--measure);
+}
+
+.pattern-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.pattern-form-actions button {
+  margin: 0;
+}
+
+.pattern-list-section,
+.pattern-shifts-section {
+  margin-top: var(--section-gap);
+}
+
+.pattern-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.pattern-list-header h2 {
+  margin: 0;
+}
+
+.pattern-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.pattern-submeta {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
