@@ -33,21 +33,162 @@
       <div class="dashboard-main">
         <section>
           <h1>Fosters</h1>
-          <p>Post foster requests, review offers, and manage active placements.</p>
+          <p class="foster-lead">
+            Review foster home offers for this shelter, approve carers, record placements with start and end dates, and manage open foster requests.
+          </p>
           <div id="message" role="status" aria-live="polite"></div>
         </section>
 
-        <section>
-          <article style="max-width: 720px;">
-            <h2>New foster request</h2>
-            <form id="requestForm">
+        <section class="foster-section" aria-labelledby="fosterHomesHeading">
+          <div class="foster-section-head">
+            <h2 id="fosterHomesHeading">Foster home offers</h2>
+            <label class="foster-filter-label" for="homesStatusFilter">
+              Status
+              <select id="homesStatusFilter">
+                <option value="all">All</option>
+                <option value="pending">Pending review</option>
+                <option value="approved">Approved</option>
+                <option value="declined">Declined</option>
+                <option value="withdrawn">Withdrawn</option>
+              </select>
+            </label>
+          </div>
+          <div id="homesList">Loading...</div>
+          <div id="reviewPanel" class="foster-panel" hidden>
+            <h3 id="reviewPanelHeading">Review foster home</h3>
+            <form id="reviewForm" class="foster-form">
+              <input type="hidden" id="review_user_id" />
+              <div class="foster-field-row">
+                <label for="review_status">
+                  Decision
+                  <select id="review_status" name="status" required>
+                    <option value="approved">Approve for this shelter</option>
+                    <option value="declined">Decline</option>
+                    <option value="pending">Keep pending</option>
+                  </select>
+                </label>
+              </div>
+              <label for="review_notes">
+                Staff review note (private, not shown to the volunteer)
+                <textarea id="review_notes" name="review_notes" rows="2" maxlength="2000"></textarea>
+              </label>
+              <div class="foster-form-actions">
+                <button type="submit">Save decision</button>
+                <button type="button" id="cancelReviewBtn" class="secondary">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="foster-panel" aria-labelledby="recordPlacementHeading">
+          <h2 id="recordPlacementHeading">Record a placement</h2>
+          <p class="foster-meta">
+            Assign an animal to an approved foster carer at this shelter. Leave the actual end date blank for an active placement, or enter one to record a completed stay.
+          </p>
+          <form id="placementForm" class="foster-form">
+            <div class="foster-field-row">
+              <label for="placement_animal_id">
+                Animal
+                <select id="placement_animal_id" name="animal_id" required>
+                  <option value="">Select animal</option>
+                </select>
+              </label>
+              <label for="placement_user_id">
+                Approved foster carer
+                <select id="placement_user_id" name="user_id" required>
+                  <option value="">Select approved carer</option>
+                </select>
+              </label>
+            </div>
+            <div class="foster-field-row">
+              <label for="placement_started_on">
+                Start date
+                <input type="date" id="placement_started_on" name="started_on" required />
+              </label>
+              <label for="placement_expected_end_on">
+                Expected end date (optional)
+                <input type="date" id="placement_expected_end_on" name="expected_end_on" />
+              </label>
+              <label for="placement_ended_on">
+                Actual end date (optional)
+                <input type="date" id="placement_ended_on" name="ended_on" />
+              </label>
+            </div>
+            <label for="placement_notes">
+              Notes (optional)
+              <textarea id="placement_notes" name="notes" rows="2" maxlength="2000"></textarea>
+            </label>
+            <button type="submit">Record placement</button>
+          </form>
+        </section>
+
+        <section class="foster-section" aria-labelledby="placementsHeading">
+          <div class="foster-section-head">
+            <h2 id="placementsHeading">Placements</h2>
+            <label class="foster-filter-label" for="placementsStatusFilter">
+              Show
+              <select id="placementsStatusFilter">
+                <option value="active">Active</option>
+                <option value="all">All placements</option>
+                <option value="ended">Ended</option>
+                <option value="returned_early">Returned early</option>
+              </select>
+            </label>
+          </div>
+          <div id="placementsList">Loading...</div>
+          <div id="endPlacementPanel" class="foster-panel" hidden>
+            <h3 id="endPlacementHeading">End placement</h3>
+            <form id="endPlacementForm" class="foster-form">
+              <input type="hidden" id="end_placement_id" />
+              <div class="foster-field-row">
+                <label for="end_ended_on">
+                  End date
+                  <input type="date" id="end_ended_on" name="ended_on" required />
+                </label>
+                <label for="end_status">
+                  Outcome
+                  <select id="end_status" name="status">
+                    <option value="ended">Ended normally</option>
+                    <option value="returned_early">Returned early</option>
+                  </select>
+                </label>
+                <label for="end_animal_status">
+                  Animal status after return
+                  <select id="end_animal_status" name="animal_status">
+                    <option value="available">Available</option>
+                    <option value="reserved">Reserved</option>
+                    <option value="adopted">Adopted</option>
+                    <option value="medical">Medical</option>
+                    <option value="not_for_rehoming">Not for rehoming</option>
+                  </select>
+                </label>
+              </div>
+              <label for="end_notes">
+                Outcome notes (optional)
+                <textarea id="end_notes" name="notes" rows="2" maxlength="2000"></textarea>
+              </label>
+              <div class="foster-form-actions">
+                <button type="submit">Confirm end</button>
+                <button type="button" id="cancelEndPlacementBtn" class="secondary">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="foster-section" aria-labelledby="requestsHeading">
+          <h2 id="requestsHeading">Open foster requests</h2>
+          <div id="requestsList">Loading...</div>
+
+          <details class="foster-details">
+            <summary>Post a new foster request</summary>
+            <form id="requestForm" class="foster-form">
               <label for="animal_id">
                 Animal
                 <select id="animal_id" name="animal_id" required>
-                  <option value="">Select animal…</option>
+                  <option value="">Select animal</option>
                 </select>
               </label>
-              <div class="form-grid">
+              <div class="foster-field-row">
                 <label for="urgency">
                   Urgency
                   <select id="urgency" name="urgency">
@@ -64,32 +205,36 @@
                   <input type="number" id="expected_duration_days" name="expected_duration_days" min="0" step="1" />
                 </label>
               </div>
-              <fieldset>
+              <fieldset class="foster-fieldset">
                 <legend>Home requirements</legend>
-                <label for="req_home_type">
-                  Home type
-                  <select id="req_home_type">
-                    <option value="">Any</option>
-                    <option value="house">House</option>
-                    <option value="flat">Flat</option>
-                    <option value="other">Other</option>
-                  </select>
-                </label>
-                <label for="req_max_foster_size">
-                  Minimum foster size capacity
-                  <select id="req_max_foster_size">
-                    <option value="">Any</option>
-                    <option value="small">Small</option>
-                    <option value="medium">Medium</option>
-                    <option value="large">Large</option>
-                  </select>
-                </label>
-                <label><input type="checkbox" id="req_has_garden" /> Must have garden</label>
-                <label><input type="checkbox" id="req_garden_secure" /> Garden must be secure</label>
-                <label><input type="checkbox" id="req_can_medicate" /> Must be able to medicate</label>
-                <label><input type="checkbox" id="req_no_other_cats" /> No other cats in home</label>
-                <label><input type="checkbox" id="req_no_other_dogs" /> No other dogs in home</label>
-                <label><input type="checkbox" id="req_no_children" /> No children under 16</label>
+                <div class="foster-field-row">
+                  <label for="req_home_type">
+                    Home type
+                    <select id="req_home_type">
+                      <option value="">Any</option>
+                      <option value="house">House</option>
+                      <option value="flat">Flat</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                  <label for="req_max_foster_size">
+                    Minimum foster size capacity
+                    <select id="req_max_foster_size">
+                      <option value="">Any</option>
+                      <option value="small">Small</option>
+                      <option value="medium">Medium</option>
+                      <option value="large">Large</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="foster-check-row">
+                  <label><input type="checkbox" id="req_has_garden" /> Must have garden</label>
+                  <label><input type="checkbox" id="req_garden_secure" /> Garden must be secure</label>
+                  <label><input type="checkbox" id="req_can_medicate" /> Must be able to medicate</label>
+                  <label><input type="checkbox" id="req_no_other_cats" /> No other cats in home</label>
+                  <label><input type="checkbox" id="req_no_other_dogs" /> No other dogs in home</label>
+                  <label><input type="checkbox" id="req_no_children" /> No children under 16</label>
+                </div>
               </fieldset>
               <label for="description">
                 Description
@@ -97,17 +242,7 @@
               </label>
               <button type="submit">Create request</button>
             </form>
-          </article>
-        </section>
-
-        <section>
-          <h2>Open requests</h2>
-          <div id="requestsList">Loading…</div>
-        </section>
-
-        <section>
-          <h2>Active placements</h2>
-          <div id="placementsList">Loading…</div>
+          </details>
         </section>
       </div>
     </main>
