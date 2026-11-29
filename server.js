@@ -8,14 +8,18 @@ const dotenv = require('dotenv');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { testConnection, pgPool, closePool, pool } = require('./config/database');
+const { testConnection, pgPool, sessionPool, closePool, pool } = require('./config/database');
 const { sanitizeInput } = require('./middleware/sanitize');
-const { bindShelter, shelterIdFromSlug } = require('./middleware/shelter');
+const { bindShelter, activeShelterPage } = require('./middleware/shelter');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { errorHandler } = require('./middleware/errorHandler');
 const { validateEnv, logStartupWarnings } = require('./utils/validateEnv');
 const { corsOriginDelegate } = require('./utils/corsOrigins');
-const { sessionCookieOptions } = require('./utils/sessionCookie');
+const {
+  sessionCookieOptions,
+  DEFAULT_SESSION_MS,
+  enforceSessionLifetime,
+} = require('./utils/sessionCookie');
 const { securityHeaders, permissionsPolicy } = require('./utils/securityHeaders');
 const { buildServiceWorker, getSwVersion } = require('./utils/serviceWorker');
 
@@ -69,6 +73,12 @@ app.get('/sw.js', (req, res) => {
   res.send(swBody);
 });
 
+// Public discoverability (SL-LATER-24). Registered before express.static so
+// these win over frontend/robots.txt and any static sitemap file.
+const { getSitemap, getRobots } = require('./controllers/seoController');
+app.get('/sitemap.xml', apiLimiter, getSitemap);
+app.get('/robots.txt', apiLimiter, getRobots);
+
 // The platform owner page is only served through the gated /platform/shelters
 // route below. Its file sits under frontend/, so stop express.static serving
 // it directly.
@@ -88,7 +98,11 @@ app.use(express.static(path.join(__dirname, 'frontend'), {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       return;
     }
-    if (rel.includes('/public/icons/') || rel.includes('/public/images/')) {
+    if (
+      rel.includes('/public/icons/') ||
+      rel.includes('/public/images/') ||
+      rel.includes('/public/fonts/')
+    ) {
       res.setHeader('Cache-Control', 'public, max-age=604800');
       return;
     }
@@ -114,8 +128,8 @@ if (!SESSION_SECRET) {
 }
 
 const sessionStore = new PgSession({
-  pool: pgPool,
-  createTableIfMissing: true,
+  pool: sessionPool,
+  createTableIfMissing: false,
   pruneSessionInterval: 900,
 });
 
@@ -127,9 +141,11 @@ app.use(session({
   store: sessionStore,
   cookie: {
     ...sessionCookieOptions(),
-    maxAge: 3600000, // 1 hour of inactivity
+    maxAge: DEFAULT_SESSION_MS, // 1 hour of inactivity
   },
 }));
+// Only opted-in volunteer sessions may outlive the 1-hour default.
+app.use(enforceSessionLifetime);
 
 // Sanitize incoming request input before route controllers.
 app.use(sanitizeInput);
@@ -157,16 +173,26 @@ const exportRoutes = require('./routes/export');
 const publicRoutes = require('./routes/public');
 const statsRoutes = require('./routes/stats');
 const qualificationRoutes = require('./routes/qualifications');
+const trainingRoutes = require('./routes/training');
 const customFieldRoutes = require('./routes/customFields');
+const inductionChecklistRoutes = require('./routes/inductionChecklist');
+const buddyRoutes = require('./routes/buddy');
+const volunteerShiftNoteRoutes = require('./routes/volunteerShiftNotes');
+const resourceRoutes = require('./routes/resources');
+const announcementRoutes = require('./routes/announcements');
+const wishlistRoutes = require('./routes/wishlist');
+const eventRoutes = require('./routes/events');
 const waiverRoutes = require('./routes/waivers');
 const documentRoutes = require('./routes/documents');
 const tagRoutes = require('./routes/tags');
 const feedbackRoutes = require('./routes/feedback');
 const groupBookingRoutes = require('./routes/groupBookings');
 const kioskRoutes = require('./routes/kiosk');
+const checkinRoutes = require('./routes/checkin');
 const animalRoutes = require('./routes/animals');
 const fosterRoutes = require('./routes/fosters');
 const transportRoutes = require('./routes/transport');
+const mileageRoutes = require('./routes/mileage');
 const incidentRoutes = require('./routes/incidents');
 const threadRoutes = require('./routes/threads');
 const vettingRoutes = require('./routes/vetting');
@@ -177,6 +203,7 @@ const { isPlatformOwnerPage } = require('./middleware/platformOwner');
 const {
   myShiftsIcs,
   getMyIcalToken,
+  resetMyIcalToken,
   applicationIcs,
 } = require('./controllers/publicController');
 
@@ -190,16 +217,26 @@ app.use('/api/export', exportRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/qualifications', qualificationRoutes);
+app.use('/api/training', trainingRoutes);
 app.use('/api/custom-fields', customFieldRoutes);
+app.use('/api/induction-checklist', inductionChecklistRoutes);
+app.use('/api/buddy', buddyRoutes);
+app.use('/api/volunteer-shift-notes', volunteerShiftNoteRoutes);
+app.use('/api/resources', resourceRoutes);
+app.use('/api/announcements', announcementRoutes);
+app.use('/api/wishlist', wishlistRoutes);
+app.use('/api/events', eventRoutes);
 app.use('/api/waivers', waiverRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/tags', tagRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/group-bookings', groupBookingRoutes);
 app.use('/api/kiosk', kioskRoutes);
+app.use('/api/checkin', checkinRoutes);
 app.use('/api/animals', animalRoutes);
 app.use('/api/fosters', fosterRoutes);
 app.use('/api/transport', transportRoutes);
+app.use('/api/mileage', mileageRoutes);
 app.use('/api/incidents', incidentRoutes);
 app.use('/api/threads', threadRoutes);
 app.use('/api/vetting', vettingRoutes);
@@ -208,6 +245,7 @@ app.use('/api/opportunity-templates', templateRoutes);
 app.use('/api/platform', platformRoutes);
 app.get('/api/my-shifts.ics', myShiftsIcs);
 app.get('/api/me/ical-feed', isAuthenticated, getMyIcalToken);
+app.post('/api/me/ical-feed/reset', isAuthenticated, resetMyIcalToken);
 app.get(
   '/api/applications/:id/ics',
   (req, res, next) => positiveParam('id')(req, res, next, req.params.id),
@@ -246,30 +284,46 @@ app.get('/kiosk', (req, res) => {
 });
 
 // Volunteer sign-up. Plain /register stays on the Assisi default.
-// /join/<slug> only serves the form for a shelter that exists; an unknown
-// slug gets the 404 page rather than a form that would sign up to Assisi.
+// /join/<slug> only serves the form for an active shelter; an unknown or
+// suspended slug gets the 404 page rather than a form that would sign up to
+// Assisi or to a shelter that is not running.
 const REGISTER_PAGE = path.join(__dirname, 'frontend', 'register.html');
 app.get('/register', (req, res) => res.sendFile(REGISTER_PAGE));
-app.get('/join/:slug', apiLimiter, async (req, res, next) => {
-  try {
-    const id = await shelterIdFromSlug(req.params.slug);
-    if (!id) return next();
-    return res.sendFile(REGISTER_PAGE);
-  } catch (error) {
-    return next(error);
-  }
-});
+app.get('/join/:slug', apiLimiter, activeShelterPage(REGISTER_PAGE));
 
 // Public shelter pages. The page reads the slug from its own path and sends
-// it to the API as ?shelter=<slug>; the API resolves it.
+// it to the API as ?shelter=<slug>; the API resolves it. Same rule as
+// /join: an unknown or suspended slug gets the 404 page, never a board or
+// form that would quietly fall back to Assisi.
 const SHELTER_PAGES = {
-  '': path.join(__dirname, 'frontend', 'index.html'),
-  '/opportunities': path.join(__dirname, 'frontend', 'pages', 'opportunities.html'),
-  '/group-booking': path.join(__dirname, 'frontend', 'pages', 'group-booking.html'),
+  '': { file: path.join(__dirname, 'frontend', 'index.html'), pageKey: 'home' },
+  '/opportunities': {
+    file: path.join(__dirname, 'frontend', 'pages', 'opportunities.html'),
+    pageKey: 'opportunities',
+  },
+  '/group-booking': {
+    file: path.join(__dirname, 'frontend', 'pages', 'group-booking.html'),
+    pageKey: 'group-booking',
+  },
 };
-for (const [suffix, file] of Object.entries(SHELTER_PAGES)) {
-  app.get(`/s/:slug${suffix}`, (req, res) => res.sendFile(file));
+for (const [suffix, { file, pageKey }] of Object.entries(SHELTER_PAGES)) {
+  app.get(`/s/:slug${suffix}`, apiLimiter, activeShelterPage(file, pageKey));
 }
+
+// One-time invite link from an invite email: /invite#<token>. The token is
+// in the fragment, so it never reaches the server; the page reads it and
+// checks it by POST. no-referrer and no-store are kept as belt and braces,
+// and the service worker skips /invite too.
+const INVITE_PAGE = path.join(__dirname, 'frontend', 'invite.html');
+const { invitePageLimiter } = require('./middleware/rateLimiter');
+app.get('/invite', invitePageLimiter, (req, res) => {
+  res.set({
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex',
+  });
+  res.sendFile(INVITE_PAGE);
+});
 
 // Public form for a charity to ask to join. Applications wait for a
 // platform owner at /platform/shelters; nothing goes live from here.

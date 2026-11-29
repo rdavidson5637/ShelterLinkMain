@@ -2,11 +2,13 @@ const bcrypt = require('bcrypt');
 const { hashPassword, passwordPolicyError, SALT_ROUNDS, DUMMY_PASSWORD_HASH } = require('../utils/password');
 const { pool } = require('../config/database');
 const User = require('../models/User');
-const { sendEmail } = require('../utils/emailService');
+const { sendPasswordReset } = require('../utils/emailService');
 const {
   clearSessionCookie,
   regenerateSession,
   destroyUserSessions,
+  applySessionLifetime,
+  parseRememberMe,
 } = require('../utils/sessionCookie');
 const pushService = require('../utils/pushService');
 const {
@@ -20,8 +22,18 @@ const {
   isBypass,
   currentShelterId,
 } = require('../utils/shelterContext');
-const { assisiShelterId, shelterIdFromSlug } = require('../middleware/shelter');
+const {
+  assisiShelterId,
+  shelterIdFromSlug,
+  shelterStatus,
+  isActiveStatus,
+  SUSPENDED_MESSAGE,
+} = require('../middleware/shelter');
 const { PRIVACY_NOTICE_VERSION } = require('../config/privacyNotice');
+const { isPlatformOwnerUser } = require('../middleware/platformOwner');
+const twoFactor = require('./twoFactorController');
+const { recordSignInDevice } = require('../utils/deviceSummary');
+const { isBcryptHash } = require('../utils/importedAccount');
 
 function privacyNoticeAccepted(value) {
   return value === true || value === 'on' || value === 'true';
@@ -29,7 +41,19 @@ function privacyNoticeAccepted(value) {
 
 function respondSafeUser(row) {
   if (!row) return null;
-  const { password, reset_token, reset_token_expires, shelter_id, consent_given_at, privacy_notice_version, ...safe } = row;
+  const {
+    password,
+    reset_token,
+    reset_token_expires,
+    shelter_id,
+    consent_given_at,
+    privacy_notice_version,
+    totp_secret,
+    totp_enabled_at,
+    totp_last_counter,
+    totp_recovery_codes,
+    ...safe
+  } = row;
   safe.needsPrivacyNotice = privacy_notice_version !== PRIVACY_NOTICE_VERSION;
   return safe;
 }
@@ -60,12 +84,19 @@ async function registrationShelterId(body) {
 
 async function register(req, res) {
   try {
-    const { first_name, last_name, email, password, phone } = req.body || {};
+    const body = req.body || {};
+    // Honeypot: a field people never see. Bots that fill it get the normal
+    // answer and nothing is stored.
+    if (typeof body.website === 'string' && body.website.trim()) {
+      return res.status(201).json({ message: 'Registration successful' });
+    }
+
+    const { first_name, last_name, email, password, phone } = body;
     if (!first_name || !last_name || !email || !password) {
       return res.status(400).json({ error: 'first_name, last_name, email, and password are required' });
     }
 
-    const shelterId = await registrationShelterId(req.body);
+    const shelterId = await registrationShelterId(body);
     if (shelterId === UNKNOWN_SHELTER) {
       return res.status(404).json({ error: 'We could not find that shelter. Check the link and try again.' });
     }
@@ -118,6 +149,72 @@ async function register(req, res) {
   }
 }
 
+function hashNeedsUpgrade(user) {
+  if (process.env.NODE_ENV === 'test' || !user || !user.password) return false;
+  const rounds = bcrypt.getRounds(String(user.password));
+  return Number.isFinite(rounds) && rounds < SALT_ROUNDS;
+}
+
+/** Rehash a weak bcrypt hash without recording a login (used before the 2FA step). */
+async function upgradeWeakHash(user, password) {
+  if (!hashNeedsUpgrade(user)) return;
+  const upgraded = await hashPassword(password);
+  await pool.execute(
+    'UPDATE users SET password = ? WHERE user_id = ? AND shelter_id IS NOT DISTINCT FROM ?',
+    [upgraded, user.user_id, user.shelter_id == null ? null : user.shelter_id]
+  );
+}
+
+/**
+ * Turn a verified user into a signed-in session: new session id, cookie
+ * lifetime, last_login, push endpoint hand-over, safe user body. Shared by
+ * the password step and the two-factor step. `password` is only passed from
+ * the password step, where a weak hash can be upgraded in the same write.
+ */
+async function completeSignIn(req, res, user, { rememberMe, pushEndpoint, password = null, extra = null } = {}) {
+  await regenerateSession(req, {
+    userId: user.user_id,
+    role: user.role,
+    shelterId: user.shelter_id,
+  });
+
+  req.session.loginAt = Date.now();
+  recordSignInDevice(req);
+  // Volunteers may opt in to 30 days on their own device. Staff and admin stay at 1 hour.
+  applySessionLifetime(req, { role: user.role, rememberMe: parseRememberMe(rememberMe) });
+
+  const shelterId = user.shelter_id == null ? null : user.shelter_id;
+  if (password != null && hashNeedsUpgrade(user)) {
+    const upgraded = await hashPassword(password);
+    await pool.execute(
+      'UPDATE users SET password = ?, last_login = NOW() WHERE user_id = ? AND shelter_id IS NOT DISTINCT FROM ?',
+      [upgraded, user.user_id, shelterId]
+    );
+  } else {
+    await pool.execute(
+      'UPDATE users SET last_login = NOW() WHERE user_id = ? AND shelter_id IS NOT DISTINCT FROM ?',
+      [user.user_id, shelterId]
+    );
+  }
+
+  let pushReset = false;
+  if (pushEndpoint) {
+    try {
+      const existing = await pushService.findByEndpoint(pushEndpoint);
+      if (existing && Number(existing.user_id) !== Number(user.user_id)) {
+        await pushService.removeByEndpoint(pushEndpoint);
+        pushReset = true;
+      }
+    } catch (pushError) {
+      console.warn('[Auth] pushEndpoint check failed:', pushError.message);
+    }
+  }
+
+  const body = { ...respondSafeUser(user), ...(extra || {}) };
+  if (pushReset) body.pushReset = true;
+  return res.status(200).json(body);
+}
+
 async function login(req, res) {
   if (!isBypass()) return runWithoutShelter(() => login(req, res));
   try {
@@ -141,59 +238,32 @@ async function login(req, res) {
     }
     const user = rows[0];
 
-    const match = await bcrypt.compare(String(password), String(user.password));
+    // An imported volunteer with no password yet (SL-LATER-32) holds a
+    // marker, not a hash. Compare against the dummy hash so the response
+    // takes as long as a real wrong password, and never match.
+    const hasHash = isBcryptHash(user.password);
+    const compared = await bcrypt.compare(String(password), hasHash ? String(user.password) : DUMMY_PASSWORD_HASH);
+    const match = hasHash && compared;
     if (!match) {
       console.warn('[Auth] failed login', req.ip || '');
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    await regenerateSession(req, {
-      userId: user.user_id,
-      role: user.role,
-      shelterId: user.shelter_id,
-    });
-
-    if (!req.session.cookie) req.session.cookie = {};
-    req.session.loginAt = Date.now();
-    if (rememberMe) {
-      if (user.role === 'volunteer') {
-        req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
-      } else if (user.role === 'staff' || user.role === 'admin') {
-        req.session.cookie.maxAge = 8 * 60 * 60 * 1000;
-      }
+    // Checked only after the password matches, so a wrong password never
+    // learns whether a shelter is suspended. No session is created.
+    // A platform owner can still sign in, so they can reach /platform and
+    // reactivate the shelter; bindShelter keeps them out of its own API.
+    if (user.shelter_id != null && !isActiveStatus(await shelterStatus(user.shelter_id))
+      && !(await isPlatformOwnerUser(user.user_id))) {
+      return res.status(403).json({ error: SUSPENDED_MESSAGE, code: 'shelter_suspended' });
     }
 
-    const rounds = bcrypt.getRounds(String(user.password));
-    const shelterId = user.shelter_id == null ? null : user.shelter_id;
-    if (process.env.NODE_ENV !== 'test' && Number.isFinite(rounds) && rounds < SALT_ROUNDS) {
-      const upgraded = await hashPassword(password);
-      await pool.execute(
-        'UPDATE users SET password = ?, last_login = NOW() WHERE user_id = ? AND shelter_id IS NOT DISTINCT FROM ?',
-        [upgraded, user.user_id, shelterId]
-      );
-    } else {
-      await pool.execute(
-        'UPDATE users SET last_login = NOW() WHERE user_id = ? AND shelter_id IS NOT DISTINCT FROM ?',
-        [user.user_id, shelterId]
-      );
+    if (await twoFactor.isEnabledFor(user)) {
+      await upgradeWeakHash(user, password);
+      return twoFactor.beginChallenge(req, res, user, { rememberMe, pushEndpoint, regenerateSession });
     }
 
-    let pushReset = false;
-    if (pushEndpoint) {
-      try {
-        const existing = await pushService.findByEndpoint(pushEndpoint);
-        if (existing && Number(existing.user_id) !== Number(user.user_id)) {
-          await pushService.removeByEndpoint(pushEndpoint);
-          pushReset = true;
-        }
-      } catch (pushError) {
-        console.warn('[Auth] pushEndpoint check failed:', pushError.message);
-      }
-    }
-
-    const body = respondSafeUser(user);
-    if (pushReset) body.pushReset = true;
-    return res.status(200).json(body);
+    return completeSignIn(req, res, user, { rememberMe, pushEndpoint, password });
   } catch (error) {
     console.error('[Auth] login error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });
@@ -340,6 +410,22 @@ async function getCurrentUser(req, res) {
   }
 }
 
+/** Sanctuary memberships for the signed-in person (one login, many shelters). */
+async function listMyMemberships(req, res) {
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const Membership = require('../models/Membership');
+    const memberships = await Membership.listForUser(req.session.userId);
+    return res.status(200).json({ memberships });
+  } catch (error) {
+    console.error('[Auth] listMyMemberships error:', error.message);
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // ─── Password Reset ────────────────────────────────────────────────────────────
 
 const GENERIC_RESET_MESSAGE = 'If that email is registered, a reset link has been sent.';
@@ -373,6 +459,14 @@ async function forgotPassword(req, res) {
     }
     const user = rows[0];
 
+    // People at a suspended shelter cannot sign in, so they get no reset
+    // email either. Same generic 200, so the response never reveals the
+    // shelter's status. A platform owner can still reset.
+    if (user.shelter_id != null && !isActiveStatus(await shelterStatus(user.shelter_id))
+      && !(await isPlatformOwnerUser(user.user_id))) {
+      return generic();
+    }
+
     const { raw, hash } = createResetToken();
     const expires = new Date(Date.now() + 60 * 60 * 1000);
 
@@ -396,28 +490,12 @@ async function forgotPassword(req, res) {
         console.error('[Auth] forgotPassword shelter lookup error:', lookupError.message);
       }
     }
-    const safeShelter = shelterName
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
     try {
-      await sendEmail(
-        user.email,
-        'Reset Your ShelterLink Password',
-        `
-          <p>Hi ${user.first_name || 'there'},</p>
-          <p>We received a request to reset your ShelterLink password${safeShelter ? ` for ${safeShelter}` : ''}.</p>
-          <p>
-            <a href="${resetLink}" style="display:inline-block;padding:0.6rem 1.4rem;background:#0f766e;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;">
-              Reset My Password
-            </a>
-          </p>
-          <p>Or copy this link into your browser:<br/><small>${resetLink}</small></p>
-          <p>This link expires in <strong>1 hour</strong>. If you didn't request a reset, you can safely ignore this email.</p>
-          <p>Thanks,<br/>The ShelterLink Team</p>
-        `
-      );
+      await sendPasswordReset(user.email, {
+        firstName: user.first_name,
+        link: resetLink,
+        shelterName,
+      });
     } catch (emailError) {
       console.error('[Auth] forgotPassword email error:', emailError.message);
       await pool.execute(
@@ -513,13 +591,17 @@ async function resetPassword(req, res) {
   }
 }
 
+const verifyTwoFactor = twoFactor.makeVerify({ completeSignIn });
+
 module.exports = {
+  verifyTwoFactor,
   register,
   registerAdmin,
   login,
   logout,
   logoutAll,
   getCurrentUser,
+  listMyMemberships,
   acknowledgePrivacyNotice,
   forgotPassword,
   validateResetToken,

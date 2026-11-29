@@ -6,6 +6,28 @@
 -- ============================================================================
 
 DROP TABLE IF EXISTS
+  volunteer_shift_notes,
+  volunteer_staff_notes,
+  volunteer_usual_availability,
+  shelter_event_signups,
+  shelter_events,
+  shelter_wishlist_items,
+  shelter_announcements,
+  volunteer_buddies,
+  volunteer_milestone_emails,
+  shelter_resources,
+  shelter_closures,
+  induction_checklist_progress,
+  induction_checklist_items,
+  memberships,
+  trusted_volunteers,
+  shelter_booking_policy,
+  mileage_claims,
+  training_attempts,
+  training_questions,
+  training_modules,
+  guardian_consents,
+  shelter_settings,
   platform_audit,
   charity_register_cache,
   admin_invites,
@@ -47,8 +69,10 @@ DROP TABLE IF EXISTS
   opportunity_qualifications,
   volunteer_qualifications,
   qualifications,
+  rate_limit_hits,
   job_runs,
   volunteer_hours,
+  waitlist_offers,
   swap_requests,
   shift_feedback,
   applications,
@@ -84,6 +108,7 @@ CREATE TABLE shelters (
   created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   logo        BYTEA,
   logo_mime   VARCHAR(100),
+  logo_storage_key TEXT DEFAULT NULL,
   charity_regulator TEXT CONSTRAINT shelters_charity_regulator_chk CHECK (charity_regulator IN ('ccew','oscr','ccni','cri')),
   charity_number VARCHAR(32),
   charity_register_name VARCHAR(255),
@@ -91,6 +116,7 @@ CREATE TABLE shelters (
   status TEXT NOT NULL DEFAULT 'active' CONSTRAINT shelters_status_chk CHECK (status IN ('active','suspended')),
   privacy_contact_email VARCHAR(255),
   primary_colour VARCHAR(7) CONSTRAINT shelters_primary_colour_chk CHECK (primary_colour ~ '^#[0-9A-Fa-f]{6}$'),
+  setup_checklist_dismissed_at TIMESTAMP NULL,
   CONSTRAINT shelters_slug_key UNIQUE (slug),
   CONSTRAINT shelters_slug_lowercase_chk CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   CONSTRAINT shelters_charity_pair_chk CHECK ((charity_regulator IS NULL) = (charity_number IS NULL))
@@ -99,6 +125,10 @@ CREATE TABLE shelters (
 CREATE UNIQUE INDEX shelters_charity_key
   ON shelters (charity_regulator, charity_number)
   WHERE charity_regulator IS NOT NULL AND charity_number IS NOT NULL;
+
+CREATE UNIQUE INDEX uq_shelters_logo_storage_key
+  ON shelters (logo_storage_key)
+  WHERE logo_storage_key IS NOT NULL;
 
 -- ----------------------------------------------------------------------------
 -- users
@@ -116,17 +146,29 @@ CREATE TABLE users (
   created_at          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_login          TIMESTAMP     DEFAULT NULL,
   anonymised_at       TIMESTAMP     DEFAULT NULL,
+  -- Set when staff merge a duplicate onto another volunteer (SL-DAY-03)
+  archived_at         TIMESTAMP     DEFAULT NULL,
+  merged_into_user_id INTEGER       DEFAULT NULL,
   reset_token         VARCHAR(64)   DEFAULT NULL,
   reset_token_expires TIMESTAMP     DEFAULT NULL,
+  -- sha256 hex of the personal calendar feed secret (never the raw token)
   ical_token          VARCHAR(64)   DEFAULT NULL,
   consent_given_at    TIMESTAMP     DEFAULT NULL,
   privacy_notice_version VARCHAR(32) DEFAULT NULL,
+  totp_secret         TEXT          DEFAULT NULL,
+  totp_enabled_at     TIMESTAMP     DEFAULT NULL,
+  totp_last_counter   BIGINT        DEFAULT NULL,
+  totp_recovery_codes TEXT          DEFAULT NULL,
   CONSTRAINT uq_users_email UNIQUE (email),
-  CONSTRAINT uq_users_ical_token UNIQUE (ical_token)
+  CONSTRAINT uq_users_ical_token UNIQUE (ical_token),
+  CONSTRAINT users_merged_into_user_id_fkey
+    FOREIGN KEY (merged_into_user_id) REFERENCES users (user_id)
+    ON DELETE SET NULL
 );
 
 CREATE INDEX idx_users_reset_token ON users (reset_token);
 CREATE INDEX idx_users_role ON users (role);
+CREATE INDEX idx_users_archived_at ON users (archived_at) WHERE archived_at IS NOT NULL;
 CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 
 -- ----------------------------------------------------------------------------
@@ -187,6 +229,9 @@ CREATE TABLE volunteer_profiles (
   date_of_birth     DATE          DEFAULT NULL,
   address           VARCHAR(255)  DEFAULT NULL,
   emergency_contact VARCHAR(255)  DEFAULT NULL,
+  emergency_contact_name         VARCHAR(120) DEFAULT NULL,
+  emergency_contact_relationship VARCHAR(80)  DEFAULT NULL,
+  emergency_contact_phone        VARCHAR(40)  DEFAULT NULL,
   skills            TEXT          DEFAULT NULL,
   availability      VARCHAR(255)  DEFAULT NULL,
   approved          SMALLINT      NOT NULL DEFAULT 0,
@@ -211,6 +256,10 @@ CREATE TABLE volunteer_profiles (
   prefer_reminders  SMALLINT      NOT NULL DEFAULT 1,
   prefer_threads    SMALLINT      NOT NULL DEFAULT 0,
   prefer_fosters    SMALLINT      NOT NULL DEFAULT 0,
+  marketing_consent SMALLINT      NOT NULL DEFAULT 0,
+  marketing_consent_at TIMESTAMP  DEFAULT NULL,
+  quiet_hours_start TIME          DEFAULT NULL,
+  quiet_hours_end   TIME          DEFAULT NULL,
   created_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_profiles_user UNIQUE (user_id),
   CONSTRAINT fk_profiles_user
@@ -232,6 +281,9 @@ CREATE TABLE applications (
   notes            TEXT          DEFAULT NULL,
   reminder_sent_at TIMESTAMP     DEFAULT NULL,
   no_show          SMALLINT      NOT NULL DEFAULT 0,
+  no_show_contacted_at TIMESTAMP DEFAULT NULL,
+  no_show_contacted_by INTEGER   DEFAULT NULL,
+  no_show_followup_sent_at TIMESTAMP DEFAULT NULL,
   checked_in_at    TIMESTAMP     DEFAULT NULL,
   checked_out_at   TIMESTAMP     DEFAULT NULL,
   feedback_requested_at TIMESTAMP DEFAULT NULL,
@@ -241,12 +293,18 @@ CREATE TABLE applications (
     ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_applications_opportunity
     FOREIGN KEY (opportunity_id) REFERENCES opportunities (opportunity_id)
-    ON DELETE CASCADE ON UPDATE CASCADE
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_applications_no_show_contacted_by
+    FOREIGN KEY (no_show_contacted_by) REFERENCES users (user_id)
+    ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 CREATE INDEX idx_applications_status ON applications (status);
 CREATE INDEX idx_applications_opportunity_status ON applications (opportunity_id, status);
 CREATE INDEX idx_applications_status_reminder ON applications (status, reminder_sent_at);
+CREATE INDEX applications_no_show_contacted_idx
+  ON applications (no_show, no_show_contacted_at)
+  WHERE no_show = 1;
 
 -- ----------------------------------------------------------------------------
 -- shift_feedback
@@ -332,10 +390,25 @@ CREATE TABLE job_runs (
   job_name  VARCHAR(100)  NOT NULL,
   ran_at    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   status    TEXT          NOT NULL CHECK (status IN ('ok','error')),
-  detail    TEXT          DEFAULT NULL
+  detail    TEXT          DEFAULT NULL,
+  run_key   VARCHAR(64)   DEFAULT NULL
 );
 
 CREATE INDEX idx_job_runs_name_ran ON job_runs (job_name, ran_at);
+CREATE UNIQUE INDEX uq_job_runs_name_run_key
+  ON job_runs (job_name, run_key)
+  WHERE run_key IS NOT NULL;
+
+-- ----------------------------------------------------------------------------
+-- rate_limit_hits (shared express-rate-limit counters across replicas)
+-- ----------------------------------------------------------------------------
+CREATE TABLE rate_limit_hits (
+  key       TEXT          PRIMARY KEY,
+  hits      INTEGER       NOT NULL DEFAULT 0 CHECK (hits >= 0),
+  reset_at  TIMESTAMPTZ   NOT NULL
+);
+
+CREATE INDEX idx_rate_limit_hits_reset ON rate_limit_hits (reset_at);
 
 -- ----------------------------------------------------------------------------
 -- qualifications
@@ -360,6 +433,7 @@ CREATE TABLE volunteer_qualifications (
   expires_at               DATE          DEFAULT NULL,
   awarded_by               INTEGER       DEFAULT NULL,
   last_expiry_notified_at  DATE          DEFAULT NULL,
+  last_staff_reminder_sent_at TIMESTAMP  DEFAULT NULL,
   created_at               TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_volunteer_qualification UNIQUE (user_id, qualification_id),
   CONSTRAINT fk_vq_user
@@ -551,13 +625,18 @@ CREATE TABLE user_documents (
   uploaded_at    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   expires_at     DATE          DEFAULT NULL,
   label          VARCHAR(255)  DEFAULT NULL,
+  last_staff_reminder_sent_at TIMESTAMP DEFAULT NULL,
   content        BYTEA         DEFAULT NULL,
+  storage_key    TEXT          DEFAULT NULL,
   CONSTRAINT fk_ud_user
     FOREIGN KEY (user_id) REFERENCES users (user_id)
     ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 CREATE INDEX fk_ud_user ON user_documents (user_id);
+CREATE UNIQUE INDEX uq_user_documents_storage_key
+  ON user_documents (storage_key)
+  WHERE storage_key IS NOT NULL;
 
 -- ----------------------------------------------------------------------------
 -- admin_messages
@@ -696,15 +775,21 @@ CREATE INDEX idx_aa_user ON animal_activity (user_id);
 CREATE INDEX fk_aa_application ON animal_activity (application_id);
 
 -- Animal photo bytes, kept out of `animals` so list/detail SELECTs stay lean.
+-- content is used when object storage is off; storage_key when it is on.
 CREATE TABLE animal_photos (
   animal_id   INTEGER       NOT NULL PRIMARY KEY,
-  content     BYTEA         NOT NULL,
+  content     BYTEA         DEFAULT NULL,
   mime_type   VARCHAR(100)  NOT NULL DEFAULT 'image/jpeg',
   updated_at  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  storage_key TEXT          DEFAULT NULL,
   CONSTRAINT fk_animal_photos_animal
     FOREIGN KEY (animal_id) REFERENCES animals (id)
     ON DELETE CASCADE ON UPDATE CASCADE
 );
+
+CREATE UNIQUE INDEX uq_animal_photos_storage_key
+  ON animal_photos (storage_key)
+  WHERE storage_key IS NOT NULL;
 
 -- ----------------------------------------------------------------------------
 -- Foster requests, offers, and placements
@@ -1034,6 +1119,7 @@ CREATE TABLE background_checks (
   notes             TEXT          DEFAULT NULL,
   updated_by        INTEGER       DEFAULT NULL,
   updated_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_staff_reminder_sent_at TIMESTAMP DEFAULT NULL,
   CONSTRAINT fk_background_checks_user
     FOREIGN KEY (user_id) REFERENCES users (user_id)
     ON DELETE CASCADE ON UPDATE CASCADE,
@@ -1179,6 +1265,699 @@ CREATE TABLE platform_audit (
 );
 
 CREATE INDEX platform_audit_created_at_idx ON platform_audit (created_at);
+
+-- ----------------------------------------------------------------------------
+-- Under-18 rules (same definitions as
+-- database/041_under_18_guardian_consent.pg.sql). Both per shelter; 041 still
+-- runs after 033 on a fresh setup to add row level security, triggers, and
+-- grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE shelter_settings (
+  shelter_id                  INTEGER PRIMARY KEY DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  min_volunteer_age           SMALLINT,
+  retention_inactive_months   SMALLINT DEFAULT NULL,
+  updated_by                  INTEGER,
+  updated_at                  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_settings_min_age_chk CHECK (min_volunteer_age IS NULL OR (min_volunteer_age >= 1 AND min_volunteer_age <= 99)),
+  CONSTRAINT shelter_settings_retention_months_chk CHECK (
+    retention_inactive_months IS NULL
+    OR (retention_inactive_months >= 1 AND retention_inactive_months <= 120)
+  ),
+  CONSTRAINT shelter_settings_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_settings_updated_by_fkey
+    FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE TABLE guardian_consents (
+  id                     INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id             INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  user_id                INTEGER NOT NULL,
+  guardian_name          VARCHAR(200) NOT NULL,
+  guardian_relationship  VARCHAR(100) NOT NULL,
+  guardian_phone         VARCHAR(40),
+  guardian_email         VARCHAR(254),
+  consented_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  recorded_by            INTEGER,
+  withdrawn_at           TIMESTAMP,
+  withdrawn_by           INTEGER,
+  CONSTRAINT guardian_consents_contact_chk CHECK (guardian_phone IS NOT NULL OR guardian_email IS NOT NULL),
+  CONSTRAINT guardian_consents_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT guardian_consents_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT guardian_consents_recorded_by_fkey
+    FOREIGN KEY (recorded_by) REFERENCES users (user_id) ON DELETE SET NULL,
+  CONSTRAINT guardian_consents_withdrawn_by_fkey
+    FOREIGN KEY (withdrawn_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX guardian_consents_shelter_id_idx ON guardian_consents (shelter_id);
+
+CREATE UNIQUE INDEX guardian_consents_active_key
+  ON guardian_consents (shelter_id, user_id)
+  WHERE withdrawn_at IS NULL;
+
+-- ----------------------------------------------------------------------------
+-- Training modules (same definitions as
+-- database/043_training_modules.pg.sql). 043 still runs after 033 on a fresh
+-- setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE training_modules (
+  id                        INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id                INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  name                      VARCHAR(255) NOT NULL,
+  description               TEXT,
+  content                   TEXT NOT NULL DEFAULT '',
+  pass_mark_percent         SMALLINT NOT NULL DEFAULT 80,
+  awards_qualification_id   INTEGER,
+  validity_months           INTEGER DEFAULT NULL,
+  active                    SMALLINT NOT NULL DEFAULT 1,
+  created_at                TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at                TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT training_modules_pass_mark_chk
+    CHECK (pass_mark_percent >= 1 AND pass_mark_percent <= 100),
+  CONSTRAINT training_modules_validity_months_chk
+    CHECK (validity_months IS NULL OR (validity_months >= 1 AND validity_months <= 240)),
+  CONSTRAINT training_modules_active_chk CHECK (active IN (0, 1)),
+  CONSTRAINT training_modules_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT training_modules_awards_qualification_id_fkey
+    FOREIGN KEY (awards_qualification_id) REFERENCES qualifications (id) ON DELETE SET NULL,
+  CONSTRAINT training_modules_shelter_id_name_key UNIQUE (shelter_id, name)
+);
+
+CREATE INDEX training_modules_shelter_id_idx ON training_modules (shelter_id);
+CREATE INDEX training_modules_awards_qualification_id_idx
+  ON training_modules (awards_qualification_id);
+
+CREATE TRIGGER trg_training_modules_updated_at
+  BEFORE UPDATE ON training_modules
+  FOR EACH ROW
+  EXECUTE PROCEDURE set_updated_at();
+
+CREATE TABLE training_questions (
+  id              INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id      INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  module_id       INTEGER NOT NULL,
+  prompt          TEXT NOT NULL,
+  choices         JSONB NOT NULL,
+  correct_index   SMALLINT NOT NULL,
+  sort_order      INTEGER NOT NULL DEFAULT 0,
+  CONSTRAINT training_questions_choices_chk CHECK (jsonb_typeof(choices) = 'array'),
+  CONSTRAINT training_questions_correct_index_chk CHECK (correct_index >= 0),
+  CONSTRAINT training_questions_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT training_questions_module_id_fkey
+    FOREIGN KEY (module_id) REFERENCES training_modules (id) ON DELETE CASCADE
+);
+
+CREATE INDEX training_questions_shelter_id_idx ON training_questions (shelter_id);
+CREATE INDEX training_questions_module_id_idx ON training_questions (module_id);
+
+CREATE TABLE training_attempts (
+  id              INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id      INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  module_id       INTEGER NOT NULL,
+  user_id         INTEGER NOT NULL,
+  score_percent   SMALLINT NOT NULL,
+  passed          SMALLINT NOT NULL DEFAULT 0,
+  answers         JSONB NOT NULL,
+  attempted_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT training_attempts_score_chk
+    CHECK (score_percent >= 0 AND score_percent <= 100),
+  CONSTRAINT training_attempts_passed_chk CHECK (passed IN (0, 1)),
+  CONSTRAINT training_attempts_answers_chk CHECK (jsonb_typeof(answers) = 'array'),
+  CONSTRAINT training_attempts_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT training_attempts_module_id_fkey
+    FOREIGN KEY (module_id) REFERENCES training_modules (id) ON DELETE CASCADE,
+  CONSTRAINT training_attempts_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX training_attempts_shelter_id_idx ON training_attempts (shelter_id);
+CREATE INDEX training_attempts_module_user_idx ON training_attempts (module_id, user_id);
+CREATE INDEX training_attempts_user_id_idx ON training_attempts (user_id);
+
+-- ----------------------------------------------------------------------------
+-- Mileage claims (same definitions as database/047_mileage_claims.pg.sql).
+-- 047 still runs after 033 on a fresh setup to add row level security,
+-- triggers, and grants. Miles only — no reimbursement rate stored.
+-- ----------------------------------------------------------------------------
+CREATE TABLE mileage_claims (
+  id                INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id        INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  user_id           INTEGER NOT NULL,
+  travel_date       DATE NOT NULL,
+  miles             DECIMAL(8,2) NOT NULL,
+  purpose           TEXT NOT NULL,
+  transport_leg_id  INTEGER DEFAULT NULL,
+  opportunity_id    INTEGER DEFAULT NULL,
+  status            TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'approved', 'rejected')),
+  reviewed_by       INTEGER DEFAULT NULL,
+  reviewed_at       TIMESTAMP DEFAULT NULL,
+  created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT mileage_claims_miles_chk CHECK (miles > 0 AND miles <= 2000),
+  CONSTRAINT mileage_claims_purpose_chk CHECK (char_length(btrim(purpose)) > 0),
+  CONSTRAINT mileage_claims_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT mileage_claims_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT mileage_claims_transport_leg_id_fkey
+    FOREIGN KEY (transport_leg_id) REFERENCES transport_legs (id) ON DELETE SET NULL,
+  CONSTRAINT mileage_claims_opportunity_id_fkey
+    FOREIGN KEY (opportunity_id) REFERENCES opportunities (opportunity_id) ON DELETE SET NULL,
+  CONSTRAINT mileage_claims_reviewed_by_fkey
+    FOREIGN KEY (reviewed_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX mileage_claims_shelter_id_idx ON mileage_claims (shelter_id);
+CREATE INDEX mileage_claims_user_id_idx ON mileage_claims (user_id);
+CREATE INDEX mileage_claims_status_idx ON mileage_claims (shelter_id, status);
+CREATE UNIQUE INDEX mileage_claims_transport_leg_unique
+  ON mileage_claims (transport_leg_id)
+  WHERE transport_leg_id IS NOT NULL;
+
+-- ----------------------------------------------------------------------------
+-- Booking approval policy (same definitions as database/044_booking_policy.pg.sql).
+-- Both per shelter; 044 still runs after 033 on a fresh setup to add row level
+-- security, triggers, and grants. No row in shelter_booking_policy means
+-- 'approval'.
+-- ----------------------------------------------------------------------------
+CREATE TABLE shelter_booking_policy (
+  shelter_id    INTEGER PRIMARY KEY DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  booking_mode  VARCHAR(20) NOT NULL DEFAULT 'approval',
+  updated_by    INTEGER,
+  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_booking_policy_mode_chk CHECK (booking_mode IN ('approval', 'instant')),
+  CONSTRAINT shelter_booking_policy_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_booking_policy_updated_by_fkey
+    FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE TABLE trusted_volunteers (
+  shelter_id  INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  user_id     INTEGER NOT NULL,
+  granted_by  INTEGER,
+  granted_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT trusted_volunteers_pkey PRIMARY KEY (shelter_id, user_id),
+  CONSTRAINT trusted_volunteers_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT trusted_volunteers_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT trusted_volunteers_granted_by_fkey
+    FOREIGN KEY (granted_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+-- ----------------------------------------------------------------------------
+-- Memberships (same definitions as database/048_memberships.pg.sql).
+-- One login across sanctuaries. users.role and users.shelter_id stay until
+-- the app reads membership instead. 048 still runs after 033 on a fresh
+-- setup to add RLS, backfill, and the sync trigger.
+-- ----------------------------------------------------------------------------
+CREATE TABLE memberships (
+  id          INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  user_id     INTEGER NOT NULL,
+  shelter_id  INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  role        TEXT NOT NULL DEFAULT 'volunteer'
+              CHECK (role IN ('volunteer', 'staff', 'admin')),
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT memberships_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT memberships_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT memberships_user_shelter_key UNIQUE (user_id, shelter_id)
+);
+
+CREATE INDEX memberships_shelter_id_idx ON memberships (shelter_id);
+CREATE INDEX memberships_user_id_idx ON memberships (user_id);
+CREATE INDEX memberships_shelter_role_idx ON memberships (shelter_id, role);
+
+-- ----------------------------------------------------------------------------
+-- Waitlist seat offers (same definitions as database/054_waitlist_offers.pg.sql).
+-- Timed claim link when a place frees. 054 still runs after 033 on a fresh
+-- setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE waitlist_offers (
+  id               INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id       INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  opportunity_id   INTEGER NOT NULL,
+  application_id   INTEGER NOT NULL,
+  user_id          INTEGER NOT NULL,
+  claim_token      VARCHAR(64) NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'offered'
+                   CHECK (status IN ('offered', 'claimed', 'expired', 'cancelled')),
+  offered_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  notified_at      TIMESTAMP DEFAULT NULL,
+  expires_at       TIMESTAMP DEFAULT NULL,
+  claimed_at       TIMESTAMP DEFAULT NULL,
+  created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT waitlist_offers_claim_token_key UNIQUE (claim_token),
+  CONSTRAINT waitlist_offers_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT waitlist_offers_opportunity_id_fkey
+    FOREIGN KEY (opportunity_id) REFERENCES opportunities (opportunity_id) ON DELETE CASCADE,
+  CONSTRAINT waitlist_offers_application_id_fkey
+    FOREIGN KEY (application_id) REFERENCES applications (application_id) ON DELETE CASCADE,
+  CONSTRAINT waitlist_offers_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX waitlist_offers_shelter_id_idx ON waitlist_offers (shelter_id);
+CREATE INDEX waitlist_offers_opportunity_status_idx ON waitlist_offers (opportunity_id, status);
+CREATE INDEX waitlist_offers_expires_idx ON waitlist_offers (status, expires_at);
+CREATE UNIQUE INDEX waitlist_offers_one_active_per_opportunity
+  ON waitlist_offers (opportunity_id)
+  WHERE status = 'offered';
+
+-- ----------------------------------------------------------------------------
+-- Shelter closure dates (same definitions as database/058_shelter_closures.pg.sql).
+-- Closed days or inclusive ranges with a short reason. 058 still runs after
+-- 033 on a fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE shelter_closures (
+  id          INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id  INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  starts_on   DATE NOT NULL,
+  ends_on     DATE NOT NULL,
+  reason      VARCHAR(120) NOT NULL,
+  created_by  INTEGER,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_closures_range_chk CHECK (ends_on >= starts_on),
+  CONSTRAINT shelter_closures_reason_chk CHECK (char_length(btrim(reason)) > 0),
+  CONSTRAINT shelter_closures_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_closures_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX shelter_closures_shelter_dates_idx
+  ON shelter_closures (shelter_id, ends_on, starts_on);
+
+-- ----------------------------------------------------------------------------
+-- New-volunteer induction checklist (same definitions as
+-- database/061_induction_checklist.pg.sql). Staff define a small per-shelter
+-- list; progress rows record ticks on each volunteer. 061 still runs after
+-- 033 on a fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE induction_checklist_items (
+  id          INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id  INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  title       VARCHAR(200) NOT NULL,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  active      SMALLINT NOT NULL DEFAULT 1,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT induction_checklist_items_title_chk
+    CHECK (char_length(btrim(title)) > 0),
+  CONSTRAINT induction_checklist_items_active_chk CHECK (active IN (0, 1)),
+  CONSTRAINT induction_checklist_items_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT
+);
+
+CREATE INDEX induction_checklist_items_shelter_sort_idx
+  ON induction_checklist_items (shelter_id, active, sort_order, id);
+
+CREATE TABLE induction_checklist_progress (
+  id            INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id    INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  user_id       INTEGER NOT NULL,
+  item_id       INTEGER NOT NULL,
+  completed_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  completed_by  INTEGER DEFAULT NULL,
+  CONSTRAINT induction_checklist_progress_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT induction_checklist_progress_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT induction_checklist_progress_item_id_fkey
+    FOREIGN KEY (item_id) REFERENCES induction_checklist_items (id) ON DELETE CASCADE,
+  CONSTRAINT induction_checklist_progress_completed_by_fkey
+    FOREIGN KEY (completed_by) REFERENCES users (user_id) ON DELETE SET NULL,
+  CONSTRAINT induction_checklist_progress_user_item_key UNIQUE (user_id, item_id)
+);
+
+CREATE INDEX induction_checklist_progress_shelter_user_idx
+  ON induction_checklist_progress (shelter_id, user_id);
+CREATE INDEX induction_checklist_progress_item_idx
+  ON induction_checklist_progress (item_id);
+
+-- ----------------------------------------------------------------------------
+-- Shelter resource library (same definitions as
+-- database/062_shelter_resources.pg.sql). Staff add named links or uploaded
+-- handbook/policy files; volunteers see the active list. 062 still runs after
+-- 033 on a fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE shelter_resources (
+  id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id     INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  title          VARCHAR(200) NOT NULL,
+  kind           TEXT NOT NULL,
+  url            TEXT DEFAULT NULL,
+  filename       VARCHAR(255) DEFAULT NULL,
+  original_name  VARCHAR(255) DEFAULT NULL,
+  mime_type      VARCHAR(100) DEFAULT NULL,
+  size           INTEGER DEFAULT NULL,
+  content        BYTEA DEFAULT NULL,
+  storage_key    TEXT DEFAULT NULL,
+  sort_order     INTEGER NOT NULL DEFAULT 0,
+  active         SMALLINT NOT NULL DEFAULT 1,
+  created_by     INTEGER DEFAULT NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_resources_title_chk
+    CHECK (char_length(btrim(title)) > 0),
+  CONSTRAINT shelter_resources_kind_chk
+    CHECK (kind IN ('link', 'file')),
+  CONSTRAINT shelter_resources_active_chk
+    CHECK (active IN (0, 1)),
+  CONSTRAINT shelter_resources_link_chk
+    CHECK (
+      (kind = 'link' AND url IS NOT NULL AND char_length(btrim(url)) > 0
+        AND content IS NULL AND storage_key IS NULL)
+      OR (kind = 'file' AND url IS NULL
+        AND (content IS NOT NULL OR storage_key IS NOT NULL))
+    ),
+  CONSTRAINT shelter_resources_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_resources_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX shelter_resources_shelter_sort_idx
+  ON shelter_resources (shelter_id, active, sort_order, id);
+
+CREATE UNIQUE INDEX uq_shelter_resources_storage_key
+  ON shelter_resources (storage_key)
+  WHERE storage_key IS NOT NULL;
+
+-- ----------------------------------------------------------------------------
+-- volunteer_milestone_emails
+-- Dedup for staff-sent anniversary / 50-shift thank-you emails (SL-DAY-06;
+-- database/063_volunteer_milestones.pg.sql). 063 still runs after 033 on a
+-- fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE volunteer_milestone_emails (
+  id              INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id      INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  user_id         INTEGER NOT NULL,
+  milestone_kind  TEXT NOT NULL,
+  emailed_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  emailed_by      INTEGER DEFAULT NULL,
+  CONSTRAINT volunteer_milestone_emails_kind_chk
+    CHECK (milestone_kind IN ('anniversary_1y', 'shifts_50')),
+  CONSTRAINT volunteer_milestone_emails_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT volunteer_milestone_emails_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT volunteer_milestone_emails_emailed_by_fkey
+    FOREIGN KEY (emailed_by) REFERENCES users (user_id) ON DELETE SET NULL,
+  CONSTRAINT volunteer_milestone_emails_user_kind_key UNIQUE (user_id, milestone_kind)
+);
+
+CREATE INDEX volunteer_milestone_emails_shelter_idx
+  ON volunteer_milestone_emails (shelter_id, milestone_kind, emailed_at DESC);
+
+-- ----------------------------------------------------------------------------
+-- volunteer_buddies
+-- Staff assign an existing volunteer as a buddy for a new volunteer
+-- (SL-DAY-08; database/065_volunteer_buddies.pg.sql). 065 still runs after
+-- 033 on a fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE volunteer_buddies (
+  id                  INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id          INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  volunteer_user_id   INTEGER NOT NULL,
+  buddy_user_id       INTEGER NOT NULL,
+  assigned_by         INTEGER DEFAULT NULL,
+  assigned_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  notify_emailed_at   TIMESTAMP DEFAULT NULL,
+  CONSTRAINT volunteer_buddies_not_self_chk
+    CHECK (volunteer_user_id <> buddy_user_id),
+  CONSTRAINT volunteer_buddies_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT volunteer_buddies_volunteer_user_id_fkey
+    FOREIGN KEY (volunteer_user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT volunteer_buddies_buddy_user_id_fkey
+    FOREIGN KEY (buddy_user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT volunteer_buddies_assigned_by_fkey
+    FOREIGN KEY (assigned_by) REFERENCES users (user_id) ON DELETE SET NULL,
+  CONSTRAINT volunteer_buddies_volunteer_user_id_key UNIQUE (volunteer_user_id)
+);
+
+CREATE INDEX volunteer_buddies_shelter_buddy_idx
+  ON volunteer_buddies (shelter_id, buddy_user_id);
+
+CREATE INDEX volunteer_buddies_shelter_volunteer_idx
+  ON volunteer_buddies (shelter_id, volunteer_user_id);
+
+-- ----------------------------------------------------------------------------
+-- volunteer_shift_notes
+-- Optional after-shift notes from volunteers (short text, no rating).
+-- (SL-DAY-11; database/068_volunteer_shift_notes.pg.sql). 068 still runs after
+-- 033 on a fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE volunteer_shift_notes (
+  id                INTEGER       GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id        INTEGER       NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  application_id    INTEGER       NOT NULL,
+  user_id           INTEGER       NOT NULL,
+  opportunity_id    INTEGER       NOT NULL,
+  body              TEXT          NOT NULL,
+  notify            SMALLINT      NOT NULL DEFAULT 0,
+  notify_emailed_at TIMESTAMP     DEFAULT NULL,
+  created_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT volunteer_shift_notes_body_chk
+    CHECK (char_length(btrim(body)) >= 1 AND char_length(body) <= 500),
+  CONSTRAINT volunteer_shift_notes_notify_chk
+    CHECK (notify IN (0, 1)),
+  CONSTRAINT volunteer_shift_notes_application_id_key UNIQUE (application_id),
+  CONSTRAINT volunteer_shift_notes_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT volunteer_shift_notes_application_id_fkey
+    FOREIGN KEY (application_id) REFERENCES applications (application_id) ON DELETE CASCADE,
+  CONSTRAINT volunteer_shift_notes_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT volunteer_shift_notes_opportunity_id_fkey
+    FOREIGN KEY (opportunity_id) REFERENCES opportunities (opportunity_id) ON DELETE CASCADE
+);
+
+CREATE INDEX volunteer_shift_notes_shelter_user_idx
+  ON volunteer_shift_notes (shelter_id, user_id, created_at DESC);
+
+CREATE INDEX volunteer_shift_notes_shelter_opportunity_idx
+  ON volunteer_shift_notes (shelter_id, opportunity_id, created_at DESC);
+
+-- ----------------------------------------------------------------------------
+-- volunteer_usual_availability
+-- Usual weekday + part-of-day slots a volunteer can help (SL-DAY-14;
+-- database/070_volunteer_usual_availability.pg.sql). 070 still runs after
+-- 033 on a fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE volunteer_usual_availability (
+  id            INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id    INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  user_id       INTEGER NOT NULL,
+  weekday       TEXT NOT NULL,
+  part_of_day   TEXT NOT NULL,
+  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT volunteer_usual_availability_weekday_chk
+    CHECK (weekday IN ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')),
+  CONSTRAINT volunteer_usual_availability_part_chk
+    CHECK (part_of_day IN ('morning', 'afternoon', 'evening')),
+  CONSTRAINT volunteer_usual_availability_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT volunteer_usual_availability_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT volunteer_usual_availability_user_slot_key
+    UNIQUE (user_id, weekday, part_of_day)
+);
+
+CREATE INDEX volunteer_usual_availability_shelter_slot_idx
+  ON volunteer_usual_availability (shelter_id, weekday, part_of_day);
+
+CREATE INDEX volunteer_usual_availability_shelter_user_idx
+  ON volunteer_usual_availability (shelter_id, user_id);
+
+-- ----------------------------------------------------------------------------
+-- volunteer_staff_notes
+-- Private staff-only notes on a volunteer profile (SL-DAY-15;
+-- database/071_volunteer_staff_notes.pg.sql). 071 still runs after 033 on a
+-- fresh setup to add row level security, triggers, and grants. Never included
+-- in volunteer GDPR / self-export payloads.
+-- ----------------------------------------------------------------------------
+CREATE TABLE volunteer_staff_notes (
+  id                  INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id          INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  volunteer_user_id   INTEGER NOT NULL,
+  author_user_id      INTEGER NOT NULL,
+  body                TEXT NOT NULL,
+  created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by          INTEGER DEFAULT NULL,
+  CONSTRAINT volunteer_staff_notes_body_not_blank_chk
+    CHECK (length(btrim(body)) > 0),
+  CONSTRAINT volunteer_staff_notes_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT volunteer_staff_notes_volunteer_user_id_fkey
+    FOREIGN KEY (volunteer_user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT volunteer_staff_notes_author_user_id_fkey
+    FOREIGN KEY (author_user_id) REFERENCES users (user_id) ON DELETE RESTRICT,
+  CONSTRAINT volunteer_staff_notes_updated_by_fkey
+    FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX volunteer_staff_notes_shelter_volunteer_idx
+  ON volunteer_staff_notes (shelter_id, volunteer_user_id, created_at DESC);
+
+CREATE INDEX volunteer_staff_notes_shelter_created_idx
+  ON volunteer_staff_notes (shelter_id, created_at DESC);
+
+-- ----------------------------------------------------------------------------
+-- shelter_announcements
+-- Short dated notices for volunteers at this shelter (SL-DAY-17;
+-- database/072_shelter_announcements.pg.sql). 072 still runs after 033 on a
+-- fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE shelter_announcements (
+  id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id     INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  title          VARCHAR(160) NOT NULL,
+  body           TEXT NOT NULL,
+  posted_on      DATE NOT NULL DEFAULT (CURRENT_DATE),
+  expires_on     DATE DEFAULT NULL,
+  archived_at    TIMESTAMP DEFAULT NULL,
+  emailed_at     TIMESTAMP DEFAULT NULL,
+  email_count    INTEGER NOT NULL DEFAULT 0,
+  created_by     INTEGER DEFAULT NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_announcements_title_chk
+    CHECK (char_length(btrim(title)) > 0),
+  CONSTRAINT shelter_announcements_body_chk
+    CHECK (char_length(btrim(body)) > 0),
+  CONSTRAINT shelter_announcements_expires_chk
+    CHECK (expires_on IS NULL OR expires_on >= posted_on),
+  CONSTRAINT shelter_announcements_email_count_chk
+    CHECK (email_count >= 0),
+  CONSTRAINT shelter_announcements_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_announcements_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX shelter_announcements_shelter_active_idx
+  ON shelter_announcements (shelter_id, archived_at, expires_on, posted_on DESC, id DESC);
+
+CREATE INDEX shelter_announcements_shelter_posted_idx
+  ON shelter_announcements (shelter_id, posted_on DESC, id DESC);
+
+-- ----------------------------------------------------------------------------
+-- shelter_wishlist_items
+-- Public supplies wishlist per shelter (SL-DAY-18;
+-- database/073_shelter_wishlist.pg.sql). 073 still runs after 033 on a
+-- fresh setup to add row level security, triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE shelter_wishlist_items (
+  id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id     INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  name           VARCHAR(160) NOT NULL,
+  quantity       INTEGER NOT NULL DEFAULT 1,
+  priority       TEXT NOT NULL DEFAULT 'medium',
+  note           TEXT DEFAULT NULL,
+  archived_at    TIMESTAMP DEFAULT NULL,
+  created_by     INTEGER DEFAULT NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_wishlist_items_name_chk
+    CHECK (char_length(btrim(name)) > 0),
+  CONSTRAINT shelter_wishlist_items_quantity_chk
+    CHECK (quantity >= 1 AND quantity <= 9999),
+  CONSTRAINT shelter_wishlist_items_priority_chk
+    CHECK (priority IN ('high', 'medium', 'low')),
+  CONSTRAINT shelter_wishlist_items_note_chk
+    CHECK (note IS NULL OR char_length(btrim(note)) > 0),
+  CONSTRAINT shelter_wishlist_items_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_wishlist_items_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX shelter_wishlist_items_shelter_active_idx
+  ON shelter_wishlist_items (shelter_id, archived_at, priority, id);
+
+CREATE INDEX shelter_wishlist_items_shelter_updated_idx
+  ON shelter_wishlist_items (shelter_id, updated_at DESC);
+
+-- ----------------------------------------------------------------------------
+-- shelter_events / shelter_event_signups
+-- One-off open days, fundraisers, clean-up days (SL-DAY-20;
+-- database/074_shelter_events.pg.sql). Separate from regular shifts.
+-- 074 still runs after 033 on a fresh setup to add row level security,
+-- triggers, and grants.
+-- ----------------------------------------------------------------------------
+CREATE TABLE shelter_events (
+  id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id     INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  title          VARCHAR(160) NOT NULL,
+  description    TEXT NOT NULL,
+  event_date     DATE NOT NULL,
+  location       VARCHAR(200) NOT NULL,
+  capacity       INTEGER NOT NULL,
+  archived_at    TIMESTAMP DEFAULT NULL,
+  emailed_at     TIMESTAMP DEFAULT NULL,
+  email_count    INTEGER NOT NULL DEFAULT 0,
+  created_by     INTEGER DEFAULT NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_events_title_chk
+    CHECK (char_length(btrim(title)) > 0),
+  CONSTRAINT shelter_events_description_chk
+    CHECK (char_length(btrim(description)) > 0),
+  CONSTRAINT shelter_events_location_chk
+    CHECK (char_length(btrim(location)) > 0),
+  CONSTRAINT shelter_events_capacity_chk
+    CHECK (capacity >= 1 AND capacity <= 9999),
+  CONSTRAINT shelter_events_email_count_chk
+    CHECK (email_count >= 0),
+  CONSTRAINT shelter_events_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_events_created_by_fkey
+    FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE INDEX shelter_events_shelter_active_idx
+  ON shelter_events (shelter_id, archived_at, event_date ASC, id ASC);
+
+CREATE INDEX shelter_events_shelter_date_idx
+  ON shelter_events (shelter_id, event_date DESC, id DESC);
+
+CREATE TABLE shelter_event_signups (
+  id             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  shelter_id     INTEGER NOT NULL DEFAULT (NULLIF(current_setting('app.shelter_id', true), '')::integer),
+  event_id       INTEGER NOT NULL,
+  user_id        INTEGER NOT NULL,
+  signed_up_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  cancelled_at   TIMESTAMP DEFAULT NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT shelter_event_signups_event_user_uq UNIQUE (event_id, user_id),
+  CONSTRAINT shelter_event_signups_shelter_id_fkey
+    FOREIGN KEY (shelter_id) REFERENCES shelters (id) ON DELETE RESTRICT,
+  CONSTRAINT shelter_event_signups_event_id_fkey
+    FOREIGN KEY (event_id) REFERENCES shelter_events (id) ON DELETE CASCADE,
+  CONSTRAINT shelter_event_signups_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX shelter_event_signups_event_active_idx
+  ON shelter_event_signups (shelter_id, event_id, cancelled_at);
+
+CREATE INDEX shelter_event_signups_user_active_idx
+  ON shelter_event_signups (shelter_id, user_id, cancelled_at);
 
 -- ----------------------------------------------------------------------------
 -- schema_migrations (used by scripts/migrate.js)

@@ -1,5 +1,9 @@
 const express = require('express');
-const { apiLimiter, shelterApplyLimiter } = require('../middleware/rateLimiter');
+const {
+  apiLimiter,
+  shelterApplyLimiter,
+  shelterApplyEmailLimiter,
+} = require('../middleware/rateLimiter');
 const { submitShelterApplication } = require('../controllers/shelterApplicationController');
 const {
   listPublicOpportunities,
@@ -13,6 +17,8 @@ const {
 const { verifyCertificate } = require('../controllers/certificateController');
 const { getPublicConfig, getDemoInfo } = require('../controllers/publicConfigController');
 const { getBrand, getBrandLogo } = require('../controllers/brandController');
+const { listPublicClosures } = require('../controllers/closureController');
+const { listPublicWishlist } = require('../controllers/wishlistController');
 
 const { validateBody, boundedParam } = require('../middleware/validate');
 const { bodies } = require('../validation/bodies');
@@ -28,8 +34,11 @@ router.get('/brand/logo', apiLimiter, getBrandLogo);
 router.get('/demo-info', apiLimiter, getDemoInfo);
 router.get('/opportunities', apiLimiter, listPublicOpportunities);
 router.get('/opportunities.ics', apiLimiter, publicOpportunitiesIcs);
+router.get('/closures', apiLimiter, listPublicClosures);
+router.get('/wishlist', apiLimiter, listPublicWishlist);
 router.post(
   '/shelter-applications',
+  shelterApplyEmailLimiter,
   shelterApplyLimiter,
   validateBody(bodies.shelterApplication),
   submitShelterApplication

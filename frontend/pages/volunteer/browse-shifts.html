@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="/public/manifest.webmanifest" />
     <title>Browse shifts - ShelterLink</title>
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
     <link rel="stylesheet" href="/public/css/opportunity-modal.css" />
     <style>
@@ -24,19 +24,19 @@
         border: 1px solid var(--border);
       }
       .browse-filters .search-input {
-        font-size: 1.125rem;
+        font-size: var(--text-lg);
         min-height: 48px;
         padding: 0.75rem 1rem;
       }
       .browse-status {
-        font-size: 1rem;
+        font-size: var(--text-md);
         margin-bottom: 1rem;
         color: #555;
       }
       .browse-empty-state {
         text-align: center;
         padding: 3rem 2rem;
-        font-size: 1.25rem;
+        font-size: var(--text-lg);
         color: var(--text-muted);
       }
       .browse-empty-state button {
@@ -44,6 +44,17 @@
       }
       .clear-filters-wrap {
         margin-top: 0.75rem;
+      }
+      .browse-eligibility-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+        font-size: var(--text-sm);
+      }
+      .browse-eligibility-toggle input {
+        width: auto;
+        margin: 0;
       }
 
       .opportunities-grid {
@@ -70,11 +81,11 @@
 
       .opportunity-card h3 {
         margin: 0 0 0.5rem;
-        font-size: 1.25rem;
+        font-size: var(--text-lg);
       }
 
       .opportunity-card p {
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
         margin: 0.25rem 0;
       }
 
@@ -89,7 +100,7 @@
         display: flex;
         gap: 1rem;
         flex-wrap: wrap;
-        font-size: 0.85rem;
+        font-size: var(--text-xs);
         color: var(--text-muted);
         margin: 0.5rem 0;
       }
@@ -102,7 +113,7 @@
 
       .opportunity-card button {
         padding: 0.5rem 1.5rem;
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
         margin-top: 0;
       }
 
@@ -114,6 +125,7 @@
     </style>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
         <header class="site-header">
       <nav class="site-nav container" aria-label="Volunteer navigation">
         <a class="site-brand" href="/pages/volunteer/dashboard.html">
@@ -126,7 +138,7 @@
       </nav>
     </header>
 
-    <main class="container">
+    <main id="main" class="container">
       <section>
         <h1>Browse Volunteer Shifts</h1>
         <p>Filter and explore open opportunities at the shelter.</p>
@@ -169,10 +181,16 @@
             </select>
           </label>
         </div>
+        <label for="filter_show_ineligible" class="browse-eligibility-toggle">
+          <input type="checkbox" id="filter_show_ineligible" name="show_ineligible" />
+          Show shifts I am not eligible for
+        </label>
         <div class="clear-filters-wrap" id="clearFiltersWrap" style="display: none;">
           <button type="button" id="clearFiltersButton" class="secondary button-secondary">Clear All Filters</button>
         </div>
       </section>
+
+      <div id="closedDays"></div>
 
       <p id="shiftsStatus" class="browse-status" role="status">Loading shifts…</p>
 

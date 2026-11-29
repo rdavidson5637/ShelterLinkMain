@@ -3,6 +3,8 @@ import { requireAuth, checkAuth, logout, isStaffOrAdminRole, isAdminRole, applyR
 import { createStatusBadge } from '../components/statusBadge.js';
 import { createOverflowMenu, createIdentityCell } from '../components/overflowMenu.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
+import { showConfirm } from '../components/confirmDialog.js';
+import { sortVolunteers, reliabilitySectionHtml } from './reliability.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const searchInput = document.getElementById('searchInput');
@@ -28,6 +30,90 @@ let allVolunteers = [];
 let filteredVolunteers = [];
 let allQualifications = [];
 let currentUser = null;
+// Imported volunteers ticked for a set-password invite (SL-LATER-32).
+const selectedForInvite = new Set();
+const inviteBar = document.getElementById('inviteBar');
+const inviteSelectionCount = document.getElementById('inviteSelectionCount');
+const sendInvitesButton = document.getElementById('sendInvitesButton');
+
+const INVITE_LABELS = {
+  not_invited: 'Not yet invited',
+  invited: 'Invite sent, password not set',
+  invite_expired: 'Invite expired',
+};
+
+function canInvite(volunteer) {
+  return Boolean(INVITE_LABELS[volunteer.invite_status]);
+}
+
+function updateInviteBar() {
+  if (!inviteBar) return;
+  const any = allVolunteers.some(canInvite);
+  inviteBar.hidden = !any;
+  const n = selectedForInvite.size;
+  sendInvitesButton.disabled = n === 0;
+  sendInvitesButton.textContent = n
+    ? `Send set-password invite${n === 1 ? '' : 's'} (${n})`
+    : 'Send set-password invites';
+  inviteSelectionCount.textContent = n
+    ? `${n} selected. Each gets a link to set a password, valid for 7 days.`
+    : 'Tick imported volunteers to send them a link to set their password.';
+}
+
+async function sendInvites(ids) {
+  if (!ids.length) return;
+  sendInvitesButton.disabled = true;
+  try {
+    const res = await apiRequest('/admin/volunteers/invites', {
+      method: 'POST',
+      body: { user_ids: ids },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMessage(body.error || 'Invites were not sent.', 'error');
+      updateInviteBar();
+      return;
+    }
+    const parts = [`Sent ${body.sent} invite${body.sent === 1 ? '' : 's'}`];
+    if (body.failed) parts.push(`${body.failed} could not be emailed`);
+    if (body.skipped) parts.push(`${body.skipped} skipped because they already have a password`);
+    setMessage(`${parts.join(', ')}.`, body.failed ? 'error' : 'success');
+    selectedForInvite.clear();
+    await loadVolunteers({ keepMessage: true });
+  } catch {
+    setMessage('Network error sending invites', 'error');
+    updateInviteBar();
+  }
+}
+
+let sortKey = 'name';
+let sortDir = 'ascending';
+
+const volunteersTableHead = document.getElementById('volunteersTableHead');
+
+function updateSortHeaders() {
+  if (!volunteersTableHead) return;
+  volunteersTableHead.querySelectorAll('th[data-sort-key]').forEach((th) => {
+    th.setAttribute('aria-sort', th.dataset.sortKey === sortKey ? sortDir : 'none');
+  });
+}
+
+function handleSortClick(event) {
+  const button = event.target.closest('.sort-button');
+  if (!button) return;
+  const th = button.closest('th[data-sort-key]');
+  if (!th) return;
+  const key = th.dataset.sortKey;
+  if (key === sortKey) {
+    sortDir = sortDir === 'ascending' ? 'descending' : 'ascending';
+  } else {
+    sortKey = key;
+    // Counts are most useful largest first; names read A to Z.
+    sortDir = key === 'name' ? 'ascending' : 'descending';
+  }
+  updateSortHeaders();
+  filterVolunteers();
+}
 
 function setMessage(text, tone = 'neutral') {
   if (!messageEl) return;
@@ -60,10 +146,13 @@ function filterVolunteers() {
       matchesStatus = volunteer.approved === true || volunteer.approved === 1;
     } else if (statusValue === 'pending') {
       matchesStatus = !volunteer.approved || volunteer.approved === false || volunteer.approved === 0;
+    } else if (statusValue === 'not_invited') {
+      matchesStatus = volunteer.invite_status === 'not_invited';
     }
 
     return matchesSearch && matchesStatus;
   });
+  filteredVolunteers = sortVolunteers(filteredVolunteers, sortKey, sortDir);
 
   renderTable();
 }
@@ -112,8 +201,14 @@ function volunteerActions(volunteer, isApproved) {
   wrap.appendChild(viewBtn);
 
   const menuItems = [
-    { label: 'Award qualification', onSelect: () => openAwardModal(volunteer) },
+    { label: 'Record skill', onSelect: () => openAwardModal(volunteer) },
   ];
+  if (canInvite(volunteer)) {
+    menuItems.unshift({
+      label: volunteer.invite_status === 'not_invited' ? 'Send set-password invite' : 'Resend set-password invite',
+      onSelect: () => sendInvites([volunteer.id]),
+    });
+  }
   const isFosterApproved =
     volunteer.foster_approved === true || volunteer.foster_approved === 1;
   menuItems.push({
@@ -142,7 +237,7 @@ function renderTable() {
   const cardList = volunteersCardList;
 
   if (!filteredVolunteers.length) {
-    volunteersTableBody.innerHTML = '<tr><td colspan="6">No volunteers found</td></tr>';
+    volunteersTableBody.innerHTML = '<tr><td colspan="10">No volunteers found</td></tr>';
     if (cardList) cardList.innerHTML = '<p>No volunteers found</p>';
     return;
   }
@@ -153,36 +248,60 @@ function renderTable() {
   filteredVolunteers.forEach((volunteer) => {
     const fullName = `${volunteer.first_name || ''} ${volunteer.last_name || ''}`.trim() || 'N/A';
     const isApproved = volunteer.approved === true || volunteer.approved === 1;
-    const hours = formatNumber(volunteer.total_hours || 0);
-    const noShows = String(volunteer.no_show_count || 0);
+    const attended = String(volunteer.attended_12m || 0);
+    const noShows = String(volunteer.no_shows_12m || 0);
+    const lateCancellations = String(volunteer.late_cancellations_12m || 0);
+    const hours = formatNumber(volunteer.hours_12m || 0);
 
     const tr = document.createElement('tr');
+    const selectTd = document.createElement('td');
+    if (canInvite(volunteer)) {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = selectedForInvite.has(volunteer.id);
+      box.setAttribute('aria-label', `Select ${fullName} for a set-password invite`);
+      box.addEventListener('change', () => {
+        if (box.checked) selectedForInvite.add(volunteer.id);
+        else selectedForInvite.delete(volunteer.id);
+        updateInviteBar();
+      });
+      selectTd.appendChild(box);
+    }
+    tr.appendChild(selectTd);
     tr.appendChild(createIdentityCell(fullName, volunteer.email || ''));
 
     const phoneTd = document.createElement('td');
     phoneTd.textContent = volunteer.phone || 'N/A';
 
+    const emergencyTd = document.createElement('td');
+    emergencyTd.textContent = formatEmergencyContact(volunteer) || '—';
+
     const statusTd = document.createElement('td');
     statusTd.appendChild(createStatusBadge(isApproved ? 'approved' : 'pending'));
+    if (canInvite(volunteer)) {
+      const invite = document.createElement('div');
+      invite.className = 'invite-status';
+      invite.textContent = INVITE_LABELS[volunteer.invite_status];
+      statusTd.appendChild(invite);
+    }
     if (volunteer.away_until) {
       const away = document.createElement('div');
-      away.style.cssText = 'font-size:0.85rem;margin-top:0.25rem;color:var(--pico-muted-color,#55605a);';
+      away.style.cssText = 'font-size:var(--text-xs);margin-top:0.25rem;color:var(--pico-muted-color,#55605a);';
       away.textContent = `Away until ${String(volunteer.away_until).slice(0, 10)}`;
       statusTd.appendChild(away);
     }
 
-    const hoursTd = document.createElement('td');
-    hoursTd.className = 'numeric-cell';
-    hoursTd.textContent = hours;
-
-    const noShowTd = document.createElement('td');
-    noShowTd.className = 'numeric-cell';
-    noShowTd.textContent = noShows;
+    const countCells = [attended, noShows, lateCancellations, hours].map((value) => {
+      const td = document.createElement('td');
+      td.className = 'numeric-cell';
+      td.textContent = value;
+      return td;
+    });
 
     const actionsTd = document.createElement('td');
     actionsTd.appendChild(volunteerActions(volunteer, isApproved));
 
-    tr.append(phoneTd, statusTd, hoursTd, noShowTd, actionsTd);
+    tr.append(phoneTd, emergencyTd, statusTd, ...countCells, actionsTd);
     volunteersTableBody.appendChild(tr);
 
     if (cardList) {
@@ -192,11 +311,17 @@ function renderTable() {
       name.textContent = fullName;
       const email = document.createElement('small');
       email.textContent = volunteer.email || '';
+      const emergency = document.createElement('p');
+      emergency.className = 'person-card-meta';
+      const emergencyText = formatEmergencyContact(volunteer);
+      emergency.textContent = emergencyText
+        ? `Emergency: ${emergencyText}`
+        : 'Emergency contact not set';
       const meta = document.createElement('p');
       meta.className = 'person-card-meta';
-      meta.textContent = `${hours} hours · ${noShows} no-shows`;
+      meta.textContent = `Last 12 months: ${attended} attended · ${noShows} no-shows · ${lateCancellations} late cancellations · ${hours} hours${canInvite(volunteer) ? ` · ${INVITE_LABELS[volunteer.invite_status]}` : ''}`;
       const status = createStatusBadge(isApproved ? 'approved' : 'pending');
-      card.append(name, email, status, meta, volunteerActions(volunteer, isApproved));
+      card.append(name, email, status, emergency, meta, volunteerActions(volunteer, isApproved));
       cardList.appendChild(card);
     }
   });
@@ -210,6 +335,20 @@ function checkTypeLabel(value) {
     other: 'Other check',
   };
   return labels[value] || 'Background check';
+}
+
+function formatEmergencyContact(row = {}) {
+  const name = (row.emergency_contact_name || '').trim();
+  const relationship = (row.emergency_contact_relationship || '').trim();
+  const phone = (row.emergency_contact_phone || '').trim();
+  if (name || relationship || phone) {
+    const parts = [];
+    if (name) parts.push(name);
+    if (relationship) parts.push(`(${relationship})`);
+    if (phone) parts.push(phone);
+    return parts.join(' ');
+  }
+  return (row.emergency_contact || '').trim() || '';
 }
 
 async function loadVettingSection(userId) {
@@ -377,7 +516,48 @@ async function viewProfile(userId) {
 
     const profile = await res.json();
 
-    let qualsHtml = '<p>No qualifications awarded.</p>';
+    let reliabilityHtml = '<p>Unable to load attendance.</p>';
+    try {
+      const relRes = await apiRequest(`/admin/volunteers/${userId}/reliability`, { method: 'GET' });
+      if (relRes.ok) {
+        reliabilityHtml = reliabilitySectionHtml(await relRes.json());
+      }
+    } catch {
+      reliabilityHtml = '<p>Unable to load attendance.</p>';
+    }
+
+    let milestonesHtml = '<p>No anniversary or 50-shift milestone yet.</p>';
+    try {
+      const mileRes = await apiRequest(`/admin/volunteers/${userId}/milestones`, { method: 'GET' });
+      if (mileRes.ok) {
+        const mile = await mileRes.json();
+        const items = Array.isArray(mile.items) ? mile.items : [];
+        if (items.length) {
+          milestonesHtml = `<ul class="milestone-notice-list">${items
+            .map((item) => {
+              const kind = escapeHtml(item.kind || '');
+              const label = escapeHtml(item.label || item.kind || 'Milestone');
+              if (item.emailed) {
+                const when = item.emailed_at
+                  ? ` · thanked ${escapeHtml(String(item.emailed_at).slice(0, 10))}`
+                  : ' · thank-you already sent';
+                return `<li>${label}${when}</li>`;
+              }
+              return `<li>
+                  ${label}
+                  <button type="button" class="button-small milestone-send-btn" data-milestone-kind="${kind}">
+                    Send thank-you email
+                  </button>
+                </li>`;
+            })
+            .join('')}</ul>`;
+        }
+      }
+    } catch {
+      milestonesHtml = '<p>Unable to load milestones.</p>';
+    }
+
+    let qualsHtml = '<p>No skills recorded yet.</p>';
     try {
       const qualsRes = await apiRequest(`/admin/volunteers/${userId}/qualifications`, { method: 'GET' });
       if (qualsRes.ok) {
@@ -421,6 +601,198 @@ async function viewProfile(userId) {
       }
     } catch {
       waiversHtml = '<p>Unable to load waiver status.</p>';
+    }
+
+    let inductionHtml = '<p>No induction checklist set for this shelter. <a href="/pages/admin/induction.html">Set one up</a>.</p>';
+    try {
+      const inductionRes = await apiRequest(`/admin/volunteers/${userId}/induction`, { method: 'GET' });
+      if (inductionRes.ok) {
+        const induction = await inductionRes.json();
+        const list = Array.isArray(induction.items) ? induction.items : [];
+        if (list.length) {
+          inductionHtml = `<p>${escapeHtml(String(induction.doneCount || 0))} of ${escapeHtml(String(induction.total || 0))} complete</p>
+            <ul class="induction-progress-list">${list
+              .map((item) => {
+                const checked = item.done ? 'checked' : '';
+                const when = item.completed_at
+                  ? ` · ${escapeHtml(String(item.completed_at).slice(0, 10))}`
+                  : '';
+                return `<li>
+                  <label>
+                    <input type="checkbox" class="induction-tick" data-item-id="${escapeHtml(item.id)}" ${checked} />
+                    ${escapeHtml(item.title)}${when}
+                  </label>
+                </li>`;
+              })
+              .join('')}</ul>`;
+        }
+      }
+    } catch {
+      inductionHtml = '<p>Unable to load induction progress.</p>';
+    }
+
+    let buddyHtml = '<p>Unable to load buddy pairing.</p>';
+    let currentBuddyId = '';
+    try {
+      const buddyRes = await apiRequest(`/admin/volunteers/${userId}/buddy`, { method: 'GET' });
+      if (buddyRes.ok) {
+        const buddyData = await buddyRes.json();
+        const pairing = buddyData.pairing || null;
+        currentBuddyId = pairing ? String(pairing.buddy_user_id) : '';
+        const options = allVolunteers
+          .filter((v) => String(v.id) !== String(userId))
+          .map((v) => {
+            const label =
+              `${v.first_name || ''} ${v.last_name || ''}`.trim() || v.name || v.email || `Volunteer ${v.id}`;
+            const selected = String(v.id) === currentBuddyId ? 'selected' : '';
+            return `<option value="${escapeHtml(v.id)}" ${selected}>${escapeHtml(label)}</option>`;
+          })
+          .join('');
+        const currentLine = pairing
+          ? `<p>Current buddy: <strong>${escapeHtml(pairing.buddy?.name || 'Volunteer')}</strong>${
+              pairing.notify_emailed_at
+                ? ` · emailed ${escapeHtml(String(pairing.notify_emailed_at).slice(0, 10))}`
+                : ''
+            }</p>`
+          : '<p>No buddy assigned yet.</p>';
+        buddyHtml = `
+          ${currentLine}
+          <form id="buddyAssignForm" style="display:grid; gap:0.5rem; margin-top:0.5rem;">
+            <label>
+              Buddy volunteer
+              <select id="buddyUserId" name="buddy_user_id" required>
+                <option value="">Select a volunteer…</option>
+                ${options}
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" id="buddyNotify" name="notify" />
+              Email the buddy about this pairing
+            </label>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <button type="submit" class="button-small">Save buddy</button>
+              ${
+                pairing
+                  ? '<button type="button" class="secondary button-small" id="buddyClearBtn">Clear buddy</button>'
+                  : ''
+              }
+            </div>
+            <p id="buddyAssignStatus" class="form-status" hidden></p>
+          </form>
+        `;
+      }
+    } catch {
+      buddyHtml = '<p>Unable to load buddy pairing.</p>';
+    }
+
+    let afterShiftNotesHtml = '<p>Unable to load after-shift notes.</p>';
+    try {
+      const notesRes = await apiRequest(`/admin/volunteers/${userId}/shift-notes`, {
+        method: 'GET',
+      });
+      if (notesRes.ok) {
+        const notes = await notesRes.json();
+        if (!Array.isArray(notes) || !notes.length) {
+          afterShiftNotesHtml = '<p><small>No after-shift notes yet.</small></p>';
+        } else {
+          afterShiftNotesHtml = `<ul class="ruled-list">${notes
+            .map((n) => {
+              const when = n.created_at ? String(n.created_at).slice(0, 10) : '';
+              const title = n.opportunity_title || 'Shift';
+              return `<li>
+                <strong>${escapeHtml(title)}</strong>
+                ${when ? ` · ${escapeHtml(when)}` : ''}
+                <p style="margin:0.25rem 0 0;">${escapeHtml(n.body || '')}</p>
+              </li>`;
+            })
+            .join('')}</ul>`;
+        }
+      }
+    } catch {
+      afterShiftNotesHtml = '<p>Unable to load after-shift notes.</p>';
+    }
+
+    // SL-DAY-15: private staff notes — staff only; never shown to the volunteer.
+    let staffNotesHtml = '<p>Unable to load staff notes.</p>';
+    try {
+      const notesRes = await apiRequest(`/admin/volunteers/${userId}/staff-notes`, { method: 'GET' });
+      if (notesRes.ok) {
+        const notesData = await notesRes.json();
+        const notes = Array.isArray(notesData.notes) ? notesData.notes : [];
+        const listHtml = notes.length
+          ? `<ul class="staff-notes-list" style="list-style:none; padding:0; margin:0.75rem 0 0; display:grid; gap:0.75rem;">
+              ${notes
+                .map((note) => {
+                  const when = String(note.created_at || '').replace('T', ' ').slice(0, 16);
+                  const edited =
+                    note.edited && note.updated_at
+                      ? ` · edited ${escapeHtml(String(note.updated_at).replace('T', ' ').slice(0, 16))}${
+                          note.updated_by?.name
+                            ? ` by ${escapeHtml(note.updated_by.name)}`
+                            : ''
+                        }`
+                      : '';
+                  return `<li style="border-top:1px solid var(--border, #ddd); padding-top:0.75rem;" data-note-id="${escapeHtml(note.id)}">
+                    <p style="margin:0 0 0.35rem;"><small>${escapeHtml(note.author?.name || 'Staff')} · ${escapeHtml(when)}${edited}</small></p>
+                    <p class="staff-note-body" style="margin:0 0 0.5rem; white-space:pre-wrap;">${escapeHtml(note.body || '')}</p>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                      <button type="button" class="secondary button-small staff-note-edit-btn" data-note-id="${escapeHtml(note.id)}">Edit</button>
+                      <button type="button" class="secondary button-small staff-note-delete-btn" data-note-id="${escapeHtml(note.id)}">Delete</button>
+                    </div>
+                    <form class="staff-note-edit-form" data-note-id="${escapeHtml(note.id)}" hidden style="display:grid; gap:0.5rem; margin-top:0.5rem;">
+                      <label>
+                        Edit note
+                        <textarea name="body" rows="3" maxlength="4000" required>${escapeHtml(note.body || '')}</textarea>
+                      </label>
+                      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                        <button type="submit" class="button-small">Save changes</button>
+                        <button type="button" class="secondary button-small staff-note-edit-cancel">Cancel</button>
+                      </div>
+                    </form>
+                  </li>`;
+                })
+                .join('')}
+            </ul>`
+          : '<p>No staff notes yet.</p>';
+        staffNotesHtml = `
+          <p><small>Visible to staff only. Not shown to the volunteer and not included in their data export.</small></p>
+          <form id="staffNoteCreateForm" style="display:grid; gap:0.5rem; margin-top:0.5rem;">
+            <label>
+              Add a note
+              <textarea id="staffNoteBody" name="body" rows="3" maxlength="4000" required placeholder="Internal note for staff"></textarea>
+            </label>
+            <button type="submit" class="button-small">Save note</button>
+            <p id="staffNoteStatus" class="form-status" hidden></p>
+          </form>
+          ${listHtml}
+        `;
+      }
+    } catch {
+      staffNotesHtml = '<p>Unable to load staff notes.</p>';
+    }
+
+    // Under-18 rules (SL-NOW-02): only shown when this volunteer is under 18
+    // or under the shelter minimum.
+    let guardianHtml = '';
+    let guardianActive = false;
+    try {
+      const gRes = await apiRequest(`/admin/volunteers/${userId}/guardian-consent`, { method: 'GET' });
+      if (gRes.ok) {
+        const g = await gRes.json();
+        guardianActive = Boolean(g.consent);
+        if (g.under_min_age) {
+          guardianHtml = `<p>Under this shelter's minimum volunteer age of ${escapeHtml(g.min_volunteer_age)}. Cannot book shifts.</p>`;
+        } else if (g.consent_required && g.consent) {
+          const c = g.consent;
+          const contact = [c.guardian_phone, c.guardian_email].filter(Boolean).join(' · ');
+          guardianHtml = `<p>Given by <strong>${escapeHtml(c.guardian_name)}</strong> (${escapeHtml(c.guardian_relationship)}) on ${escapeHtml(String(c.consented_at || '').slice(0, 10))}${contact ? ` · ${escapeHtml(contact)}` : ''}.</p>
+            <button type="button" class="secondary button-small" id="withdrawGuardianConsentBtn">Withdraw consent</button>`;
+        } else if (g.consent_required) {
+          guardianHtml = '<p>Under 18 with no parent or guardian consent. Cannot book shifts until it is given.</p>';
+        }
+      }
+    } catch {
+      guardianHtml = '<p>Unable to load guardian consent.</p>';
     }
 
     let docsHtml = '<p>No documents uploaded.</p>';
@@ -490,8 +862,31 @@ async function viewProfile(userId) {
         <div>
           <strong>Address:</strong> ${escapeHtml(profile.address || 'N/A')}
         </div>
-        <div>
-          <strong>Emergency Contact:</strong> ${escapeHtml(profile.emergency_contact || 'N/A')}
+        <div style="border-top: 1px solid #ddd; padding-top: 0.75rem;">
+          <strong>Emergency contact</strong>
+          <form id="emergencyContactForm" style="display:grid; gap:0.5rem; margin-top:0.5rem;">
+            <label>
+              Name
+              <input type="text" id="emergencyContactName" name="emergency_contact_name" maxlength="120"
+                value="${escapeHtml(profile.emergency_contact_name || '')}" required />
+            </label>
+            <label>
+              Relationship
+              <input type="text" id="emergencyContactRelationship" name="emergency_contact_relationship" maxlength="80"
+                value="${escapeHtml(profile.emergency_contact_relationship || '')}" required />
+            </label>
+            <label>
+              Phone
+              <input type="tel" id="emergencyContactPhone" name="emergency_contact_phone" maxlength="40"
+                value="${escapeHtml(profile.emergency_contact_phone || '')}" required />
+            </label>
+            ${
+              !profile.emergency_contact_name && profile.emergency_contact
+                ? `<p><small>Previous free-text entry: ${escapeHtml(profile.emergency_contact)}</small></p>`
+                : ''
+            }
+            <button type="submit" class="button-small">Save emergency contact</button>
+          </form>
         </div>
         <div>
           <strong>Availability:</strong> ${escapeHtml(profile.availability || 'N/A')}
@@ -531,6 +926,25 @@ async function viewProfile(userId) {
               : ''
           }
         </div>
+        <div>
+          <strong>Attendance, last 12 months</strong>
+          ${reliabilityHtml}
+        </div>
+        <div class="milestone-notice">
+          <strong>Milestones</strong>
+          <p class="milestone-notice-lede">Staff-only. Email thank-yous for one year or 50 attended shifts. Not shown to volunteers publicly.</p>
+          ${milestonesHtml}
+          <p id="milestoneSendStatus" class="form-status" hidden></p>
+        </div>
+        <div>
+          <strong>Hours statement:</strong>
+          <a
+            href="/pages/admin/hours-statement.html?userId=${encodeURIComponent(userId)}"
+            role="button"
+            class="secondary button-small"
+            style="margin-left:0.5rem;"
+          >Print hours statement</a>
+        </div>
         <div style="border-top: 1px solid #ddd; padding-top: 0.75rem;">
           <strong>Community service / type settings</strong>
           <form id="serviceSettingsForm" style="display:grid; gap:0.5rem; margin-top:0.5rem;">
@@ -555,13 +969,39 @@ async function viewProfile(userId) {
           ${customHtml}
         </div>
         <div>
-          <strong>Qualifications:</strong>
+          <strong>Skills:</strong>
           ${qualsHtml}
         </div>
         <div>
           <strong>Waivers:</strong>
           ${waiversHtml}
         </div>
+        <div>
+          <strong>Induction checklist:</strong>
+          ${inductionHtml}
+        </div>
+        <div style="border-top: 1px solid #ddd; padding-top: 0.75rem;">
+          <strong>Buddy</strong>
+          <p><small>Pair a new volunteer with an experienced buddy. Both see it on their home page.</small></p>
+          ${buddyHtml}
+        </div>
+                <div class="detail-block">
+          <strong>After-shift notes</strong>
+          <p><small>Short notes the volunteer left after check-in or after a shift ended. Not ratings.</small></p>
+          ${afterShiftNotesHtml}
+        </div>
+<div style="border-top: 1px solid #ddd; padding-top: 0.75rem;">
+          <strong>Staff notes</strong>
+          ${staffNotesHtml}
+        </div>
+        ${
+          guardianHtml
+            ? `<div>
+          <strong>Parent or guardian consent:</strong>
+          ${guardianHtml}
+        </div>`
+            : ''
+        }
         <div>
           <strong>Documents:</strong>
           ${docsHtml}
@@ -620,7 +1060,277 @@ async function viewProfile(userId) {
     
     profileContent.innerHTML = profileHtml;
 
+    profileContent.querySelectorAll('.induction-tick').forEach((box) => {
+      box.addEventListener('change', async () => {
+        const itemId = box.getAttribute('data-item-id');
+        box.disabled = true;
+        try {
+          const tickRes = await apiRequest(`/admin/volunteers/${userId}/induction/${itemId}`, {
+            method: 'PUT',
+            body: { done: box.checked },
+          });
+          if (!tickRes.ok) {
+            const body = await tickRes.json().catch(() => ({}));
+            box.checked = !box.checked;
+            setMessage(body.error || 'Could not update induction item.', 'error');
+          } else {
+            setMessage('Induction progress updated.', 'success');
+            await viewProfile(userId);
+            return;
+          }
+        } catch {
+          box.checked = !box.checked;
+          setMessage('Network error updating induction item.', 'error');
+        }
+        box.disabled = false;
+      });
+    });
+
+    const buddyForm = document.getElementById('buddyAssignForm');
+    if (buddyForm) {
+      buddyForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const select = document.getElementById('buddyUserId');
+        const notifyBox = document.getElementById('buddyNotify');
+        const statusEl = document.getElementById('buddyAssignStatus');
+        const buddyUserId = Number(select?.value);
+        if (!Number.isInteger(buddyUserId) || buddyUserId <= 0) {
+          setMessage('Choose a buddy from the list.', 'error');
+          return;
+        }
+        const submitBtn = buddyForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.textContent = 'Saving buddy…';
+        }
+        try {
+          const saveRes = await apiRequest(`/admin/volunteers/${userId}/buddy`, {
+            method: 'PUT',
+            body: {
+              buddy_user_id: buddyUserId,
+              notify: Boolean(notifyBox?.checked),
+            },
+          });
+          const body = await saveRes.json().catch(() => ({}));
+          if (!saveRes.ok) {
+            const err = body.error || 'Could not save buddy.';
+            if (statusEl) statusEl.textContent = err;
+            setMessage(err, 'error');
+            if (submitBtn) submitBtn.disabled = false;
+            return;
+          }
+          const msg = body.emailed
+            ? 'Buddy saved and email sent.'
+            : body.email_error || 'Buddy saved.';
+          setMessage(msg, body.email_error ? 'error' : 'success');
+          await viewProfile(userId);
+        } catch {
+          if (statusEl) statusEl.textContent = 'Network error saving buddy.';
+          setMessage('Network error saving buddy.', 'error');
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+
+    const buddyClearBtn = document.getElementById('buddyClearBtn');
+    if (buddyClearBtn) {
+      buddyClearBtn.addEventListener('click', async () => {
+        buddyClearBtn.disabled = true;
+        try {
+          const clearRes = await apiRequest(`/admin/volunteers/${userId}/buddy`, {
+            method: 'DELETE',
+          });
+          const body = await clearRes.json().catch(() => ({}));
+          if (!clearRes.ok) {
+            setMessage(body.error || 'Could not clear buddy.', 'error');
+            buddyClearBtn.disabled = false;
+            return;
+          }
+          setMessage('Buddy cleared.', 'success');
+          await viewProfile(userId);
+        } catch {
+          setMessage('Network error clearing buddy.', 'error');
+          buddyClearBtn.disabled = false;
+        }
+      });
+    }
+
+    const staffNoteCreateForm = document.getElementById('staffNoteCreateForm');
+    if (staffNoteCreateForm) {
+      staffNoteCreateForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const textarea = document.getElementById('staffNoteBody');
+        const statusEl = document.getElementById('staffNoteStatus');
+        const text = String(textarea?.value || '').trim();
+        if (!text) {
+          setMessage('Write a note before saving.', 'error');
+          return;
+        }
+        const submitBtn = staffNoteCreateForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.textContent = 'Saving note…';
+        }
+        try {
+          const saveRes = await apiRequest(`/admin/volunteers/${userId}/staff-notes`, {
+            method: 'POST',
+            body: { body: text },
+          });
+          const body = await saveRes.json().catch(() => ({}));
+          if (!saveRes.ok) {
+            const err = body.error || 'Could not save note.';
+            if (statusEl) statusEl.textContent = err;
+            setMessage(err, 'error');
+            if (submitBtn) submitBtn.disabled = false;
+            return;
+          }
+          setMessage('Staff note saved.', 'success');
+          await viewProfile(userId);
+        } catch {
+          if (statusEl) statusEl.textContent = 'Network error saving note.';
+          setMessage('Network error saving note.', 'error');
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+
+    profileContent.querySelectorAll('.staff-note-edit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const noteId = btn.getAttribute('data-note-id');
+        const form = profileContent.querySelector(`.staff-note-edit-form[data-note-id="${noteId}"]`);
+        if (form) form.hidden = false;
+      });
+    });
+
+    profileContent.querySelectorAll('.staff-note-edit-cancel').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const form = btn.closest('.staff-note-edit-form');
+        if (form) form.hidden = true;
+      });
+    });
+
+    profileContent.querySelectorAll('.staff-note-edit-form').forEach((form) => {
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const noteId = form.getAttribute('data-note-id');
+        const textarea = form.querySelector('textarea[name="body"]');
+        const text = String(textarea?.value || '').trim();
+        if (!text) {
+          setMessage('Write a note before saving.', 'error');
+          return;
+        }
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const saveRes = await apiRequest(`/admin/volunteers/${userId}/staff-notes/${noteId}`, {
+            method: 'PUT',
+            body: { body: text },
+          });
+          const body = await saveRes.json().catch(() => ({}));
+          if (!saveRes.ok) {
+            setMessage(body.error || 'Could not update note.', 'error');
+            if (submitBtn) submitBtn.disabled = false;
+            return;
+          }
+          setMessage('Staff note updated.', 'success');
+          await viewProfile(userId);
+        } catch {
+          setMessage('Network error updating note.', 'error');
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    });
+
+    profileContent.querySelectorAll('.staff-note-delete-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const noteId = btn.getAttribute('data-note-id');
+        if (!noteId) return;
+        if (!window.confirm('Delete this staff note?')) return;
+        btn.disabled = true;
+        try {
+          const delRes = await apiRequest(`/admin/volunteers/${userId}/staff-notes/${noteId}`, {
+            method: 'DELETE',
+          });
+          const body = await delRes.json().catch(() => ({}));
+          if (!delRes.ok) {
+            setMessage(body.error || 'Could not delete note.', 'error');
+            btn.disabled = false;
+            return;
+          }
+          setMessage('Staff note deleted.', 'success');
+          await viewProfile(userId);
+        } catch {
+          setMessage('Network error deleting note.', 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    profileContent.querySelectorAll('.milestone-send-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const kind = btn.getAttribute('data-milestone-kind');
+        if (!kind) return;
+        const statusEl = document.getElementById('milestoneSendStatus');
+        btn.disabled = true;
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.textContent = 'Sending thank-you email…';
+        }
+        try {
+          const sendRes = await apiRequest(
+            `/admin/volunteers/${userId}/milestones/${encodeURIComponent(kind)}/email`,
+            { method: 'POST', body: {} }
+          );
+          const body = await sendRes.json().catch(() => ({}));
+          if (!sendRes.ok) {
+            const err = body.error || 'Could not send thank-you email.';
+            if (statusEl) statusEl.textContent = err;
+            setMessage(err, 'error');
+            btn.disabled = false;
+            return;
+          }
+          setMessage('Thank-you email sent.', 'success');
+          await viewProfile(userId);
+        } catch {
+          const err = 'Network error sending thank-you email.';
+          if (statusEl) statusEl.textContent = err;
+          setMessage(err, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+
     await loadVettingSection(userId);
+
+    const withdrawConsentBtn = document.getElementById('withdrawGuardianConsentBtn');
+    if (withdrawConsentBtn && guardianActive) {
+      withdrawConsentBtn.addEventListener('click', () => {
+        showConfirm({
+          heading: 'Withdraw guardian consent?',
+          body: 'This volunteer will not be able to book shifts until a parent or guardian gives consent again. Shifts already accepted are not cancelled.',
+          confirmText: 'Withdraw consent',
+          cancelText: 'Keep consent',
+          onConfirm: async () => {
+            withdrawConsentBtn.disabled = true;
+            try {
+              const wRes = await apiRequest(`/admin/volunteers/${userId}/guardian-consent`, { method: 'DELETE' });
+              if (wRes.ok) {
+                setMessage('Guardian consent withdrawn.', 'success');
+                await viewProfile(userId);
+                return;
+              }
+              const body = await wRes.json().catch(() => ({}));
+              setMessage(body.error || 'Could not withdraw consent.', 'error');
+            } catch {
+              setMessage('Network error while withdrawing consent.', 'error');
+            }
+            withdrawConsentBtn.disabled = false;
+          },
+        });
+      });
+    }
 
     const serviceForm = document.getElementById('serviceSettingsForm');
     if (serviceForm) {
@@ -648,6 +1358,36 @@ async function viewProfile(userId) {
         } catch (error) {
           console.error('[Admin] service settings error:', error);
           setMessage('Network error saving service settings', 'error');
+        }
+      });
+    }
+
+    const emergencyForm = document.getElementById('emergencyContactForm');
+    if (emergencyForm) {
+      emergencyForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const payload = {
+          emergency_contact_name: document.getElementById('emergencyContactName')?.value || '',
+          emergency_contact_relationship:
+            document.getElementById('emergencyContactRelationship')?.value || '',
+          emergency_contact_phone: document.getElementById('emergencyContactPhone')?.value || '',
+        };
+        try {
+          const saveRes = await apiRequest(`/admin/volunteers/${userId}/emergency-contact`, {
+            method: 'PUT',
+            body: payload,
+          });
+          const body = await saveRes.json().catch(() => ({}));
+          if (!saveRes.ok) {
+            setMessage(body.error || 'Failed to save emergency contact', 'error');
+            return;
+          }
+          setMessage('Emergency contact saved.', 'success');
+          await loadVolunteers();
+          await viewProfile(userId);
+        } catch (error) {
+          console.error('[Admin] emergency contact error:', error);
+          setMessage('Network error saving emergency contact', 'error');
         }
       });
     }
@@ -876,25 +1616,29 @@ async function loadQualificationsCatalog() {
   }
 }
 
-async function loadVolunteers() {
+async function loadVolunteers({ keepMessage = false } = {}) {
   if (!volunteersTableBody) return;
 
-  setMessage('Loading volunteers...');
+  if (!keepMessage) setMessage('Loading volunteers...');
   
   try {
     const res = await apiRequest('/admin/volunteers', { method: 'GET' });
     if (!res.ok) {
-      volunteersTableBody.innerHTML = '<tr><td colspan="6">Failed to load volunteers</td></tr>';
+      volunteersTableBody.innerHTML = '<tr><td colspan="10">Failed to load volunteers</td></tr>';
       setMessage('Failed to load volunteers', 'error');
       return;
     }
 
     allVolunteers = await res.json();
+    for (const id of [...selectedForInvite]) {
+      if (!allVolunteers.some((v) => v.id === id && canInvite(v))) selectedForInvite.delete(id);
+    }
     filterVolunteers();
-    setMessage('');
+    updateInviteBar();
+    if (!keepMessage) setMessage('');
   } catch (error) {
     console.error('[Volunteers] loadVolunteers error:', error);
-    volunteersTableBody.innerHTML = '<tr><td colspan="6">Error loading volunteers</td></tr>';
+    volunteersTableBody.innerHTML = '<tr><td colspan="10">Error loading volunteers</td></tr>';
     setMessage('Error loading volunteers', 'error');
   }
 }
@@ -906,6 +1650,17 @@ function attachEventListeners() {
 
   if (statusFilter) {
     statusFilter.addEventListener('change', filterVolunteers);
+  }
+
+  sendInvitesButton?.addEventListener('click', () => sendInvites([...selectedForInvite]));
+  volunteersTableHead?.addEventListener('click', handleSortClick);
+
+  const exportNewsletterAudienceButton = document.getElementById('exportNewsletterAudienceButton');
+  if (exportNewsletterAudienceButton) {
+    exportNewsletterAudienceButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      window.location.href = `${API_URL}/admin/reports/newsletter-audience.csv`;
+    });
   }
 
   if (logoutButton) {

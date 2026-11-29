@@ -12,10 +12,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Create opportunity - ShelterLink</title>
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
         <header class="site-header">
       <nav class="site-nav container" aria-label="Account">
         <a class="site-brand" href="/pages/admin/dashboard.html">
@@ -27,12 +28,13 @@
       </nav>
     </header>
 
-    <main class="container dashboard-layout">
+    <main id="main" class="container dashboard-layout">
       <aside id="admin-nav" class="sidebar-nav"></aside>
       <div class="dashboard-main">
       <article style="max-width: 720px; margin: 0 auto;">
-        <h1>Create a New Volunteer Opportunity</h1>
+        <h1>Create a new volunteer opportunity</h1>
         <p>Fill out the details below to publish a new opportunity for volunteers.</p>
+        <p class="page-lede-meta"><a href="/pages/admin/help/post-a-shift.html">How to post a shift</a></p>
 
         <div id="message" role="status" aria-live="polite"></div>
 
@@ -139,9 +141,9 @@
 
             <div class="form-section form-full-width">
               <label for="qualification_ids">
-                Required qualifications
+                Required skills
                 <select id="qualification_ids" name="qualification_ids" multiple size="5">
-                  <option disabled>Loading qualifications...</option>
+                  <option disabled>Loading skills...</option>
                 </select>
               </label>
               <small>Hold Ctrl/Cmd to select multiple. Leave empty if none required.</small>

@@ -1,51 +1,68 @@
 'use strict';
 
 const Application = require('../models/Application');
-const { sendShiftReminder } = require('../utils/emailService');
-const { recordJobRun } = require('../utils/jobLog');
-const { formatShelterDate, formatShelterTime } = require('../utils/shelterTime');
-const { buildReminderPayload } = require('../utils/pushPayloads');
-const pushService = require('../utils/pushService');
+const { recordJobRun, claimJobRun } = require('../utils/jobLog');
+const { formatShelterDate, formatShelterTime, nowLocalSql } = require('../utils/shelterTime');
 const { isEmailConfigured } = require('../utils/emailConfig');
+const { notifyShiftReminder } = require('../utils/notify');
+const { rowInQuietHours } = require('../utils/quietHours');
 
 const JOB_NAME = 'shiftReminders';
 
+/**
+ * Day-before shift reminders (email + push). The scheduler claims each cron
+ * minute in job_runs.run_key; this job also claims per application for the
+ * current hour so two replicas never double-send the same reminder.
+ */
 async function runShiftReminders(now = new Date()) {
   // Push still works without email, so only the email part is skipped here.
-  const emailOn = isEmailConfigured();
-  if (!emailOn) console.warn(`[Job:${JOB_NAME}] email not configured: sending push only`);
+  if (!isEmailConfigured()) console.warn(`[Job:${JOB_NAME}] email not configured: sending push only`);
   const due = await Application.findAcceptedNeedingReminder(now);
   let sent = 0;
   let failed = 0;
+  let pushSent = 0;
+  let skippedQuiet = 0;
+  let skippedClaim = 0;
+
+  const hourKey = nowLocalSql(now).slice(0, 13).replace(' ', '-');
 
   for (const app of due) {
     try {
-      if (emailOn) {
-        if (!app.email) {
-          failed += 1;
-          continue;
-        }
-        await sendShiftReminder(app.email, {
+      if (rowInQuietHours(app, now)) {
+        skippedQuiet += 1;
+        continue;
+      }
+
+      const claimed = await claimJobRun(
+        'shiftReminderSend',
+        `app:${app.application_id}:${hourKey}`
+      );
+      if (!claimed) {
+        skippedClaim += 1;
+        continue;
+      }
+
+      const result = await notifyShiftReminder(
+        app,
+        {
           title: app.opportunity_title,
           date: formatShelterDate(app.opportunity_start_date),
           time: formatShelterTime(app.opportunity_start_date),
           location: app.opportunity_location,
-        });
+        },
+        { now }
+      );
+      pushSent += result.push.sent;
+      if (result.skipReason === 'quiet_hours') {
+        skippedQuiet += 1;
+        continue;
       }
-      let pushSent = 0;
-      try {
-        const pushResult = await pushService.sendToUsers(
-          [app.user_id],
-          buildReminderPayload(app),
-          { category: 'reminders' }
-        );
-        pushSent = Number(pushResult.sent) || 0;
-      } catch (pushError) {
-        console.error('[Job:shiftReminders] push failed:', pushError.message);
+      if (result.email.reason === 'missing_email') {
+        failed += 1;
+        continue;
       }
-      app._pushSent = pushSent;
-      // With email off, only mark the reminder sent if a push actually went out.
-      if (!emailOn && pushSent === 0) continue;
+      // Only mark the reminder sent if email or push actually went out.
+      if (!result.delivered) continue;
       const marked = await Application.markReminderSent(app.application_id, now);
       if (marked) sent += 1;
     } catch (error) {
@@ -54,8 +71,9 @@ async function runShiftReminders(now = new Date()) {
     }
   }
 
-  const pushSent = due.reduce((sum, app) => sum + (Number(app._pushSent) || 0), 0);
-  const detail = `sent=${sent};failed=${failed};candidates=${due.length};pushSent=${pushSent}`;
+  const detail =
+    `sent=${sent};failed=${failed};candidates=${due.length};pushSent=${pushSent}` +
+    `;skippedQuiet=${skippedQuiet};skippedClaim=${skippedClaim}`;
   try {
     await recordJobRun(JOB_NAME, failed && !sent ? 'error' : 'ok', detail);
   } catch (logError) {

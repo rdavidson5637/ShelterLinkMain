@@ -11,44 +11,46 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <title>Create account - ShelterLink</title>
+    <title data-shelter-title="Join {name} - ShelterLink">Create account - ShelterLink</title>
     <meta name="description" content="Create a ShelterLink volunteer account to apply for shelter shifts." />
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
     <header class="site-header">
       <nav class="site-nav container" aria-label="Main navigation">
         <a class="site-brand" href="/index.html">
           <span class="brand-mark" aria-hidden="true"></span>
           <strong>ShelterLink</strong>
         </a>
-        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navMenu" aria-label="Toggle navigation">☰</button>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navMenu" aria-label="Toggle navigation">Menu</button>
         <ul class="nav-menu" id="navMenu">
-          <li><a class="nav-link" href="/login.html"><span class="nav-icon" aria-hidden="true">&#128274;</span><span>Login</span></a></li>
+          <li><a class="nav-link" href="/login.html">Sign in</a></li>
+          <li><a class="nav-link" href="/pages/opportunities.html">Open shifts</a></li>
         </ul>
       </nav>
     </header>
 
-    <main class="container">
+    <main id="main" class="container auth-shell">
       <article class="auth-card">
-        <h1>Create an Account</h1>
-        <p>Sign up to volunteer with <span data-shelter-name>your shelter</span> on ShelterLink.</p>
+        <h1>Join <span data-shelter-name>your shelter</span></h1>
+        <p>Create an account to volunteer here. Staff approve your profile before you can take shifts.</p>
 
-        <div id="message"></div>
+        <div id="message" role="status" aria-live="polite"></div>
 
         <form id="registerForm">
           <div class="form-grid">
             <div class="form-section">
               <div class="form-grid">
                 <label for="first_name">
-                  First Name
-                  <input type="text" id="first_name" name="first_name" required />
+                  First name
+                  <input type="text" id="first_name" name="first_name" required autocomplete="given-name" />
                 </label>
 
                 <label for="last_name">
-                  Last Name
-                  <input type="text" id="last_name" name="last_name" required />
+                  Last name
+                  <input type="text" id="last_name" name="last_name" required autocomplete="family-name" />
                 </label>
               </div>
             </div>
@@ -56,13 +58,13 @@
             <div class="form-section">
               <div class="form-grid">
                 <label for="email">
-                  Email Address
-                  <input type="email" id="email" name="email" required />
+                  Email address
+                  <input type="email" id="email" name="email" required autocomplete="email" />
                 </label>
 
                 <label for="phone">
-                  Phone Number
-                  <input type="tel" id="phone" name="phone" required />
+                  Phone number
+                  <input type="tel" id="phone" name="phone" required autocomplete="tel" />
                 </label>
               </div>
             </div>
@@ -71,12 +73,13 @@
               <div class="form-grid">
                 <label for="password">
                   Password
-                  <input type="password" id="password" name="password" required minlength="8" />
+                  <input type="password" id="password" name="password" required minlength="10" autocomplete="new-password" aria-describedby="passwordHint" />
                 </label>
+                <small id="passwordHint">Use at least 10 characters.</small>
 
                 <label for="confirm_password">
-                  Confirm Password
-                  <input type="password" id="confirm_password" name="confirm_password" required minlength="8" />
+                  Confirm password
+                  <input type="password" id="confirm_password" name="confirm_password" required minlength="10" autocomplete="new-password" />
                 </label>
               </div>
             </div>
@@ -87,7 +90,12 @@
             I have read the <a href="/pages/privacy.html">privacy notice</a>
           </label>
 
-          <button type="submit">Create Account</button>
+          <!-- Honeypot. Hidden from people and screen readers; bots fill it in. -->
+          <div class="visually-hidden" aria-hidden="true">
+            <label for="website">Leave this empty <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" /></label>
+          </div>
+
+          <button type="submit">Create account</button>
         </form>
 
         <p class="auth-links">
@@ -97,8 +105,10 @@
       </article>
     </main>
 
-    <footer class="container">
-      <small>&copy; 2026 ShelterLink</small>
+    <footer class="site-footer">
+      <div class="container">
+        <small>&copy; <span data-footer-year>2026</span> ShelterLink</small>
+      </div>
     </footer>
 
     <script type="module" src="/js/components/publicNav.js"></script>

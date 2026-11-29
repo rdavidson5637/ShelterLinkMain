@@ -37,7 +37,13 @@ This document summarizes the core backend security controls implemented in Shelt
   - `loginLimiter`: 15 failed login attempts per 15 minutes per IP on the same routes.
   - `forgotAccountLimiter`: 5 password-reset requests per 15 minutes for one email, then the existing per-IP forgot-password limit.
   - `apiLimiter`: 300 requests per 15 minutes per IP across `/api` routes.
+- In production, counters live in Postgres (`rate_limit_hits`) so multiple app replicas share one budget. Set `RATE_LIMIT_STORE=postgres` to enable that on a non-production host, or `RATE_LIMIT_STORE=memory` as an emergency override. Store errors fail open so a database blip does not block the site.
 - The account limit is what stops guessing one password from many addresses. The IP limits are the ones the running app enforces.
+
+## 4b) Scheduled job dedupe
+
+- The in-process scheduler still skips a second tick in the same minute on one host.
+- Before running, it claims `job_runs (job_name, run_key)` so a second replica loses the unique insert and skips that minute. Requires migration `046_rate_limit_job_dedupe.pg.sql`.
 
 ## 5) Input Sanitization
 
@@ -75,9 +81,11 @@ messaging participants, foster offer lists, and swap flows.
 ## 8) Uploads
 
 Volunteer documents and animal photos are held in memory by `multer`
-(`memoryStorage`), size-capped at 5MB, then written to Postgres as `bytea`
-(`user_documents.content`, `animal_photos.content`). Nothing is written to the
-filesystem, so there is no path traversal surface and files survive redeploys.
+(`memoryStorage`), size-capped at 5MB, then stored either as Postgres `bytea`
+(`user_documents.content`, `animal_photos.content`) or in an S3-compatible
+bucket when `OBJECT_STORAGE_*` is fully configured (`storage_key` on the row,
+`content` null). Nothing is written to the app filesystem, so there is no path
+traversal surface. See `docs/OBJECT-STORAGE.md`.
 
 - Documents accept PDF/JPG/PNG; animal photos accept JPG/PNG only.
 - The stored type comes from the file signature (PDF, JPEG, or PNG bytes), and
@@ -87,9 +95,10 @@ filesystem, so there is no path traversal surface and files survive redeploys.
   number instead. Staff see status and dates only. See `docs/VETTING-DATA.md`.
 - Every read goes through an authenticated route. Another person's documents
   can be listed or downloaded by an admin only. The owner can still download
-  their own file. Document and photo bytes are never selected by list or
-  detail queries, only by the dedicated download and photo endpoints.
-- Deleting a row deletes the bytes (same row / `ON DELETE CASCADE`).
+  their own file. Document and photo bytes and storage keys are never selected
+  by list or detail queries, only by the dedicated download and photo endpoints.
+- Deleting a row deletes the bytes (same row / object delete / `ON DELETE CASCADE`).
+  GDPR erase removes object-storage blobs before deleting document rows.
 
 ## 9) Login across shelters
 
@@ -111,5 +120,24 @@ filesystem, so there is no path traversal surface and files survive redeploys.
 - `npm run backup` writes an AES-256-GCM file and refuses to write a plaintext
   dump. Set `BACKUP_ENCRYPTION_KEY`. Restore steps and the outstanding drill
   are in `docs/BACKUP-RESTORE.md`.
+
+## 12) Dependency audit gate (CI)
+
+- CI runs `npm run audit:deps` (`scripts/npm-audit-gate.js`) after `npm ci`.
+- The gate calls `npm audit --omit=dev` and fails on **high** or **critical**
+  advisories in production dependencies. Moderate and low findings do not fail
+  the build. There is no paid scanning service.
+- Exceptions live in `npm-audit-allowlist.json` at the repo root. Each row needs:
+  - `id` — GHSA id (preferred) or npm advisory source number
+  - `reason` — why the exception is accepted
+  - `reviewBy` — ISO date (`YYYY-MM-DD`); **expired rows fail the gate** even
+    if the advisory is gone, so stale exceptions get re-reviewed or removed
+- Prefer a patch or minor upgrade over an allowlist entry. Do not jump major
+  versions solely to clear an advisory without a planned migration.
+- Current exception: `GHSA-mrhx-c7xc-m3w5` (zod < 4.6.6). The fix is only on
+  zod 4.x; ShelterLink stays on zod 3.x for now, with body schemas already
+  capping string length and array size. Review by the date in the allowlist.
+- Local check: `npm run audit:deps`. Tests: `test/npmAuditGate.test.js`
+  (included in `npm run test:security`).
 
 

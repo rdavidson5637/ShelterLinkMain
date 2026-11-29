@@ -22,8 +22,14 @@ const { bodies } = require('../validation/bodies');
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const SLUGS = { assisi: 1, second: 2 };
 const SHELTERS = {
-  1: { id: 1, slug: 'assisi', name: 'Assisi Animal Sanctuary', logo: PNG, logo_mime: 'image/png' },
-  2: { id: 2, slug: 'second', name: 'Second Shelter', logo: PNG, logo_mime: 'image/jpeg' },
+  1: {
+    id: 1, slug: 'assisi', name: 'Assisi Animal Sanctuary',
+    logo: PNG, logo_mime: 'image/png', logo_storage_key: null, primary_colour: null,
+  },
+  2: {
+    id: 2, slug: 'second', name: 'Second Shelter',
+    logo: PNG, logo_mime: 'image/jpeg', logo_storage_key: null, primary_colour: null,
+  },
 };
 const OPPS = [
   {
@@ -102,18 +108,18 @@ test('requestedShelterSlug reads :slug, then ?shelter=, then shelter_slug; ignor
   assert.equal(requestedShelterSlug({ query: { shelter: '   ' } }), null);
 });
 
-test('publicShelterId: no slug -> Assisi, known slug -> that shelter, unknown -> Assisi', async () => {
+test('publicShelterId: no slug -> Assisi, known slug -> that shelter, unknown -> null (404)', async () => {
   assert.equal(await publicShelterId({}), 1);
   assert.equal(await publicShelterId({ query: { shelter: 'second' } }), 2);
-  assert.equal(await publicShelterId({ query: { shelter: 'nowhere' } }), 1);
-  assert.equal(await publicShelterId({ query: { shelter: "x' OR '1'='1" } }), 1);
+  assert.equal(await publicShelterId({ query: { shelter: 'nowhere' } }), null);
+  assert.equal(await publicShelterId({ query: { shelter: "x' OR '1'='1" } }), null);
 });
 
 test('publicShelterId: a known slug wins over the session; no slug keeps the session', async () => {
   await runWithShelter(2, async () => {
     assert.equal(await publicShelterId({}), 2);
     assert.equal(await publicShelterId({ query: { shelter: 'assisi' } }), 1);
-    assert.equal(await publicShelterId({ query: { shelter: 'nowhere' } }), 2);
+    assert.equal(await publicShelterId({ query: { shelter: 'nowhere' } }), null, 'an unknown slug never falls back to the session');
   });
 });
 
@@ -165,7 +171,11 @@ test('public ICS for slug B only lists shelter B shifts', async () => {
 test('brand and logo for slug B name shelter B by id', async () => {
   const brand = makeRes();
   await getBrand({ query: { shelter: 'second' } }, brand);
-  assert.deepEqual(brand.body, { name: 'Second Shelter', slug: 'second', hasLogo: true });
+  assert.equal(brand.body.name, 'Second Shelter');
+  assert.equal(brand.body.slug, 'second');
+  assert.equal(brand.body.hasLogo, true);
+  assert.equal(brand.body.primaryColour, null);
+  assert.equal(brand.body.colourTokens, null);
 
   const logo = makeRes();
   await getBrandLogo({ query: { shelter: 'second' } }, logo);
@@ -180,11 +190,36 @@ test('brand and logo for slug B name shelter B by id', async () => {
   }
 });
 
-test('brand for an unknown slug falls back to Assisi and reports the Assisi slug', async () => {
+test('brand for an unknown slug returns 404 without reading another shelter', async () => {
   const res = makeRes();
   await getBrand({ query: { shelter: 'nowhere' } }, res);
-  assert.equal(res.body.name, 'Assisi Animal Sanctuary');
-  assert.equal(res.body.slug, 'assisi');
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.body, { error: 'Not found' });
+  assert.equal(ran.some((r) => /FROM\s+shelters\s+WHERE id/.test(r.sql)), false);
+});
+
+test('public opportunities and calendar return 404 for an unknown slug', async () => {
+  const opportunities = makeRes();
+  await publicCtrl.listPublicOpportunities({ query: { shelter: 'nowhere' } }, opportunities);
+  assert.equal(opportunities.statusCode, 404);
+  assert.deepEqual(opportunities.body, { error: 'Not found' });
+
+  const calendar = makeRes();
+  await publicCtrl.publicOpportunitiesIcs({ query: { shelter: 'nowhere' } }, calendar);
+  assert.equal(calendar.statusCode, 404);
+  assert.deepEqual(calendar.body, { error: 'Not found' });
+  assert.equal(tenantQueries().length, 0, 'must not read Assisi or another shelter');
+});
+
+test('group booking with an unknown slug returns 404 without creating a booking', async () => {
+  const res = makeRes();
+  await groupCtrl.createGroupBooking(
+    { body: bookingBody({ opportunity_id: 1, shelter_slug: 'nowhere' }), query: {} },
+    res
+  );
+  assert.equal(res.statusCode, 404);
+  assert.ok(!ran.some((r) => /INSERT INTO group_bookings/i.test(r.sql)));
+  assert.equal(tenantQueries().length, 0, 'must not read Assisi or another shelter');
 });
 
 function bookingBody(overrides = {}) {

@@ -11,12 +11,13 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <title>Privacy - ShelterLink</title>
-    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" />
+    <title>Privacy settings - ShelterLink</title>
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
-  <body>
-        <header class="site-header">
+  <body class="staff-app">
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
       <nav class="site-nav container" aria-label="Account">
         <a class="site-brand" href="/pages/admin/dashboard.html">
           <span class="brand-mark" aria-hidden="true"></span>
@@ -27,50 +28,88 @@
       </nav>
     </header>
 
-    <main class="container dashboard-layout">
+    <main id="main" class="container dashboard-layout">
       <aside id="admin-nav" class="sidebar-nav"></aside>
       <div class="dashboard-main">
-      <section>
-        <h1>Privacy &amp; GDPR tools</h1>
+      <section class="page-lede">
+        <h1>Privacy settings</h1>
         <p>Export or erase volunteer personal data. Erasure anonymises the account and keeps approved hour totals for aggregates.</p>
       </section>
 
       <section id="message"></section>
 
-      <section>
-        <article>
-          <header><h2>Per-volunteer tools</h2></header>
-          <p>Open a volunteer from the <a href="/pages/admin/volunteers.html">directory</a> to export JSON or erase, or use a user id here.</p>
-          <div class="grid" style="grid-template-columns: 1fr auto auto; gap: 1rem; align-items: end;">
-            <label>
-              Volunteer user id
-              <input type="number" id="volunteerUserId" min="1" required />
-            </label>
+      <section class="staff-panel" aria-labelledby="privacyContactHeading">
+        <h2 id="privacyContactHeading">Privacy contact</h2>
+        <p>The email people use for data requests about this shelter. Completing this finishes the privacy step on the setup checklist.</p>
+        <form id="privacyContactForm" novalidate>
+          <label for="privacy_contact_email">
+            Privacy contact email
+            <input
+              type="email"
+              id="privacy_contact_email"
+              name="privacy_contact_email"
+              maxlength="254"
+              autocomplete="email"
+            />
+          </label>
+          <p id="privacyContactStatus" class="form-status" role="status" aria-live="polite"></p>
+          <button type="submit" id="privacyContactSave">Save privacy contact</button>
+        </form>
+      </section>
+
+      <ul class="export-list">
+        <li>
+          <div>
+            <h2>Per-volunteer tools</h2>
+            <p>Open a volunteer from the <a href="/pages/admin/volunteers.html">directory</a> to export JSON or erase, or use a user id here.</p>
+            <div class="staff-toolbar retention-id-row">
+              <label>
+                Volunteer user id
+                <input type="number" id="volunteerUserId" min="1" required />
+              </label>
+            </div>
+          </div>
+          <div class="export-actions">
             <button type="button" id="exportBtn" class="secondary">Export JSON</button>
             <button type="button" id="eraseBtn" class="contrast">Erase (type DELETE)</button>
           </div>
-        </article>
-      </section>
-
-      <section>
-        <article>
-          <header><h2>Data retention</h2></header>
-          <p>
-            No retention period is set. The daily job skips volunteer accounts until one is configured.
-            This button does the same check and changes nothing while the period is empty.
-          </p>
-          <button type="button" id="retentionBtn">Run retention now</button>
-          <pre id="retentionResult" style="margin-top: 1rem; white-space: pre-wrap;"></pre>
-        </article>
-      </section>
+        </li>
+        <li>
+          <div>
+            <h2>Data retention</h2>
+            <p>
+              Off by default. When set, a daily job anonymises volunteers in this shelter who have not signed in for that many months.
+              Approved hours stay. Preview the list before running anything.
+            </p>
+            <form id="retentionSettingsForm" class="staff-toolbar retention-id-row">
+              <label>
+                Inactive months (blank = off)
+                <input type="number" id="retentionMonths" name="retention_inactive_months" min="1" max="120" step="1" />
+              </label>
+              <button type="submit" id="retentionSaveBtn" class="secondary">Save period</button>
+            </form>
+            <p id="retentionStatus" class="retention-status"></p>
+            <div id="retentionPreviewWrap" class="retention-preview" hidden>
+              <h3>Preview</h3>
+              <p id="retentionPreviewMeta"></p>
+              <ul id="retentionPreviewList" class="export-list"></ul>
+            </div>
+            <pre id="retentionResult" class="retention-result"></pre>
+          </div>
+          <div class="export-actions">
+            <button type="button" id="retentionPreviewBtn" class="secondary">Preview list</button>
+            <button type="button" id="retentionBtn">Run retention now</button>
+          </div>
+        </li>
+      </ul>
       </div>
     </main>
 
     <footer class="container" data-site-footer></footer>
-<script type="module" src="/js/utils/errorHandler.js"></script>
+    <script type="module" src="/js/utils/errorHandler.js"></script>
     <script type="module" src="/js/utils/sessionManager.js"></script>
     <script type="module" src="/js/admin/privacy.js"></script>
-      <script type="module" src="/js/utils/footerYear.js"></script>
-      <script type="module" src="/js/components/adminNav.js"></script>
+    <script type="module" src="/js/utils/footerYear.js"></script>
+    <script type="module" src="/js/components/adminNav.js"></script>
   </body>
 </html>

@@ -150,6 +150,9 @@ async function findAll(filters = {}) {
           a.notes,
           a.reminder_sent_at,
           a.no_show,
+          a.no_show_contacted_at,
+          a.no_show_contacted_by,
+          a.no_show_followup_sent_at,
           u.first_name,
           u.last_name,
           u.name,
@@ -289,6 +292,9 @@ async function findById(applicationId) {
         a.rejection_reason,
         a.reminder_sent_at,
         a.no_show,
+        a.no_show_contacted_at,
+        a.no_show_contacted_by,
+        a.no_show_followup_sent_at,
         a.checked_in_at,
         a.checked_out_at,
         u.name,
@@ -371,7 +377,14 @@ async function cancelApplication(applicationId, userId, { asAdmin = false } = {}
 }
 
 async function findOldestWaitlisted(opportunityId) {
+  const rows = await findWaitlistedOrdered(opportunityId, 1);
+  return rows[0] || null;
+}
+
+/** Waitlisted applications oldest-first (for timed seat offers). */
+async function findWaitlistedOrdered(opportunityId, limit = 50) {
   try {
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
     const sql = `
       SELECT
         a.application_id,
@@ -383,25 +396,98 @@ async function findOldestWaitlisted(opportunityId) {
         u.first_name,
         u.last_name,
         u.name,
-        o.title AS opportunity_title
+        o.title AS opportunity_title,
+        vp.quiet_hours_start,
+        vp.quiet_hours_end
       FROM ${TABLE} a
       LEFT JOIN users u ON u.user_id = a.user_id
       LEFT JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+      LEFT JOIN volunteer_profiles vp ON vp.user_id = a.user_id
       WHERE a.opportunity_id = ?
         AND a.status = 'waitlisted'
       ORDER BY a.applied_at ASC, a.application_id ASC
-      LIMIT 1
+      LIMIT ?
     `;
-    const [rows] = await pool.execute(sql, [opportunityId]);
-    const row = rows[0] || null;
-    if (row) {
+    const [rows] = await pool.execute(sql, [opportunityId, safeLimit]);
+    return rows.map((row) => {
       row.id = row.application_id;
       row.created_at = row.applied_at;
-    }
-    return row;
+      return row;
+    });
   } catch (error) {
-    console.error('[Application] findOldestWaitlisted error:', error.message);
+    console.error('[Application] findWaitlistedOrdered error:', error.message);
     throw error;
+  }
+}
+
+/**
+ * Atomically confirm an application if the shift still has a seat (SL-NOW-03).
+ * Locks the opportunity row so two instant bookings for the last seat cannot
+ * both win. Only moves pending or waitlisted applications.
+ * Returns the new status: 'accepted' when a seat was claimed, otherwise
+ * fallbackStatus ('waitlisted' or 'pending'), or null if the application is
+ * gone or no longer pending/waitlisted.
+ */
+async function claimSeat(applicationId, opportunityId, fallbackStatus = 'waitlisted') {
+  if (!applicationId || !opportunityId) {
+    throw new Error('applicationId and opportunityId are required');
+  }
+  const fallback = fallbackStatus === 'pending' ? 'pending' : 'waitlisted';
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [oppRows] = await connection.execute(
+      `SELECT opportunity_id, max_volunteers
+         FROM opportunities
+        WHERE opportunity_id = ?
+        LIMIT 1
+        FOR UPDATE`,
+      [opportunityId]
+    );
+    const opportunity = oppRows[0];
+    if (!opportunity) {
+      await connection.rollback();
+      return null;
+    }
+
+    const maxVolunteers = Number(opportunity.max_volunteers);
+    let hasSeat = true;
+    if (Number.isFinite(maxVolunteers) && maxVolunteers > 0) {
+      const [countRows] = await connection.execute(
+        `SELECT (
+            (SELECT COUNT(*) FROM applications
+              WHERE opportunity_id = ? AND status IN ('accepted', 'approved'))
+            +
+            (SELECT COALESCE(SUM(size), 0) FROM group_bookings
+              WHERE opportunity_id = ? AND status = 'confirmed')
+          ) AS current_count`,
+        [opportunityId, opportunityId]
+      );
+      hasSeat = Number(countRows[0]?.current_count || 0) < maxVolunteers;
+    }
+
+    const nextStatus = hasSeat ? 'accepted' : fallback;
+    const [updateResult] = await connection.execute(
+      `UPDATE ${TABLE}
+          SET status = ?
+        WHERE application_id = ?
+          AND opportunity_id = ?
+          AND status IN ('pending', 'waitlisted')`,
+      [nextStatus, applicationId, opportunityId]
+    );
+    await connection.commit();
+    if (!updateResult || !updateResult.affectedRows) return null;
+    return nextStatus;
+  } catch (error) {
+    try {
+      await connection.rollback();
+    } catch {
+      /* ignore */
+    }
+    console.error('[Application] claimSeat error:', error.message);
+    throw error;
+  } finally {
+    connection.release();
   }
 }
 
@@ -420,7 +506,10 @@ async function findAcceptedNeedingReminder(now = new Date()) {
         o.title AS opportunity_title,
         o.location AS opportunity_location,
         o.start_date AS opportunity_start_date,
-        o.end_date AS opportunity_end_date
+        o.end_date AS opportunity_end_date,
+        COALESCE(vp.prefer_reminders, 1) AS prefer_reminders,
+        vp.quiet_hours_start,
+        vp.quiet_hours_end
       FROM ${TABLE} a
       INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
       INNER JOIN users u ON u.user_id = a.user_id
@@ -431,6 +520,7 @@ async function findAcceptedNeedingReminder(now = new Date()) {
         AND o.start_date >= ?
         AND o.start_date < (?::timestamp + interval '24 hours')
         AND (vp.away_until IS NULL OR vp.away_until < CURRENT_DATE)
+        AND COALESCE(vp.prefer_reminders, 1) = 1
       ORDER BY o.start_date ASC
     `;
     const nowSql = nowLocalSql(now);
@@ -464,6 +554,92 @@ async function markNoShow(applicationId, noShow = true) {
     WHERE application_id = ?
   `;
   const [result] = await pool.execute(sql, [noShow ? 1 : 0, applicationId]);
+  if (!result.affectedRows) return null;
+  return findById(applicationId);
+}
+
+/**
+ * Recent no-shows for the staff follow-up queue.
+ * contacted: 'open' (default) | 'contacted' | 'all'
+ * days: how far back by opportunity start date (default 90, max 365)
+ */
+async function listRecentNoShows({ days = 90, contacted = 'open', limit = 100 } = {}) {
+  const dayCount = Number.isFinite(Number(days)) ? Math.min(Math.max(Number(days), 1), 365) : 90;
+  const rowLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 200) : 100;
+  const where = ['COALESCE(a.no_show, 0) = 1', 'o.start_date >= (CURRENT_TIMESTAMP - (? * INTERVAL \'1 day\'))'];
+  const params = [dayCount];
+
+  if (contacted === 'open') {
+    where.push('a.no_show_contacted_at IS NULL');
+  } else if (contacted === 'contacted') {
+    where.push('a.no_show_contacted_at IS NOT NULL');
+  }
+
+  params.push(rowLimit);
+
+  const sql = `
+    SELECT
+      a.application_id,
+      a.user_id,
+      a.opportunity_id,
+      a.status,
+      a.applied_at,
+      a.no_show,
+      a.no_show_contacted_at,
+      a.no_show_contacted_by,
+      a.no_show_followup_sent_at,
+      u.first_name,
+      u.last_name,
+      u.name,
+      u.email,
+      o.title AS opportunity_title,
+      o.location AS opportunity_location,
+      o.start_date AS opportunity_start_date,
+      o.end_date AS opportunity_end_date
+    FROM ${TABLE} a
+    LEFT JOIN users u ON u.user_id = a.user_id
+    LEFT JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+    WHERE ${where.join(' AND ')}
+    ORDER BY o.start_date DESC, a.application_id DESC
+    LIMIT ?
+  `;
+  const [rows] = await pool.execute(sql, params);
+  return rows.map((row) => {
+    row.id = row.application_id;
+    row.created_at = row.applied_at;
+    const first = row.first_name || '';
+    const last = row.last_name || '';
+    const combined = `${first} ${last}`.trim();
+    row.volunteer_name = combined || row.name || null;
+    return row;
+  });
+}
+
+/**
+ * Mark a no-show as contacted by staff. Optionally record that a follow-up
+ * email was sent on this same action. Idempotent for contacted_at.
+ */
+async function markNoShowContacted(applicationId, { contactedBy = null, followupSent = false, when = new Date() } = {}) {
+  const whenSql = when.toISOString().slice(0, 19).replace('T', ' ');
+  const sql = `
+    UPDATE ${TABLE}
+    SET
+      no_show_contacted_at = COALESCE(no_show_contacted_at, ?),
+      no_show_contacted_by = COALESCE(no_show_contacted_by, ?),
+      no_show_followup_sent_at = CASE
+        WHEN ? = 1 THEN COALESCE(no_show_followup_sent_at, ?)
+        ELSE no_show_followup_sent_at
+      END
+    WHERE application_id = ?
+      AND COALESCE(no_show, 0) = 1
+  `;
+  const [result] = await pool.execute(sql, [
+    whenSql,
+    contactedBy,
+    followupSent ? 1 : 0,
+    whenSql,
+    applicationId,
+  ]);
   if (!result.affectedRows) return null;
   return findById(applicationId);
 }
@@ -522,9 +698,13 @@ module.exports = {
   countApprovedByUserId,
   cancelApplication,
   findOldestWaitlisted,
+  findWaitlistedOrdered,
+  claimSeat,
   findAcceptedNeedingReminder,
   markReminderSent,
   markNoShow,
+  listRecentNoShows,
+  markNoShowContacted,
   countNoShowsByUserId,
   setCheckIn,
   setCheckOut,
