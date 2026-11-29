@@ -163,7 +163,7 @@ async function applySchema(admin) {
   const selfServe = fs.readFileSync(path.join(ROOT, 'database', '036_self_serve_shelters.pg.sql'), 'utf8');
   const appRoles = fs.readFileSync(path.join(ROOT, 'database', '062_app_roles_no_bypass.pg.sql'), 'utf8');
   const volunteerShiftNotes = fs.readFileSync(
-    path.join(ROOT, 'database', '067_volunteer_shift_notes.pg.sql'),
+    path.join(ROOT, 'database', '068_volunteer_shift_notes.pg.sql'),
     'utf8'
   );
   await admin.query(schema);
@@ -532,6 +532,7 @@ function cases(feedbackToken) {
     own('GET', '/api/opportunities'),
     own('GET', '/api/applications'),
     own('GET', '/api/applications/my-applications'),
+    own('GET', '/api/applications/no-shows'),
     own('GET', '/api/hours/my-hours'),
     own('GET', '/api/hours/pending'),
     own('GET', '/api/admin/day-sheet?date=2099-06-01'),
@@ -539,6 +540,7 @@ function cases(feedbackToken) {
     own('GET', '/api/admin/week-sheet.ics'),
     own('GET', '/api/admin/this-week'),
     own('GET', '/api/admin/milestones'),
+    own('GET', '/api/admin/expiry-dashboard'),
     own('GET', '/api/admin/week-sheet/copy-preview?source_week=2099-06-01&target_week=2099-06-08'),
     own('GET', '/api/admin/stats'),
     own('GET', '/api/admin/stats/leaderboard'),
@@ -594,6 +596,7 @@ function cases(feedbackToken) {
     deny('GET', '/api/applications/1/ics'),
     deny('PUT', '/api/applications/1', { status: 'rejected' }),
     deny('PATCH', '/api/applications/1/no-show'),
+    deny('PATCH', '/api/applications/1/no-show/contacted', { send_email: false }),
     deny('POST', '/api/applications/1/check-in', { code: 'ABC123' }),
     deny('POST', '/api/applications/1/check-out', { code: 'ABC123' }),
     deny('DELETE', '/api/applications/1'),
@@ -608,6 +611,15 @@ function cases(feedbackToken) {
     deny('GET', '/api/admin/volunteers/2/reliability'),
     deny('GET', '/api/admin/volunteers/2/milestones'),
     deny('POST', '/api/admin/volunteers/2/milestones/anniversary_1y/email', {}),
+    deny('GET', '/api/admin/volunteers/2/staff-notes'),
+    deny('POST', '/api/admin/volunteers/2/staff-notes', { body: 'cross shelter' }),
+    deny('PUT', '/api/admin/volunteers/2/staff-notes/1', { body: 'cross shelter' }),
+    deny('DELETE', '/api/admin/volunteers/2/staff-notes/1'),
+    deny('POST', '/api/admin/expiry-dashboard/remind', {
+      kind: 'document',
+      id: 1,
+      send_email: true,
+    }),
     deny('GET', '/api/admin/volunteers/2/hours-statement?startDate=2026-01-01&endDate=2026-12-31'),
     deny('PUT', '/api/admin/volunteers/2/approval', { approved: false }),
     deny('PUT', '/api/admin/volunteers/2/foster-approval', { foster_approved: false }),

@@ -98,9 +98,20 @@ const {
   clearVolunteerBuddy,
 } = require('../controllers/buddyController');
 const {
+  listVolunteerStaffNotes,
+  createVolunteerStaffNote,
+  updateVolunteerStaffNote,
+  deleteVolunteerStaffNote,
+} = require('../controllers/staffNoteController');
+
+const {
   listForOpportunity: listVolunteerShiftNotesForOpportunity,
   listForVolunteer: listVolunteerShiftNotesForVolunteer,
 } = require('../controllers/volunteerShiftNoteController');
+const {
+  listExpiringItems,
+  sendExpiryReminder,
+} = require('../controllers/expiryDashboardController');
 
 const { validateBody, validateQuery, positiveParam } = require('../middleware/validate');
 const { listStaffInvites, createStaffInvite, revokeStaffInvite } = require('../controllers/staffInviteController');
@@ -115,6 +126,7 @@ router.param('userId', positiveParam('userId'));
 router.param('inviteId', positiveParam('inviteId'));
 router.param('closureId', positiveParam('closureId'));
 router.param('itemId', positiveParam('itemId'));
+router.param('noteId', positiveParam('noteId'));
 
 router.use(auditMutations);
 
@@ -128,6 +140,21 @@ router.get('/week-sheet/copy-preview', isAuthenticated, staffOrAdmin, validateQu
 router.post('/week-sheet/copy', isAuthenticated, staffOrAdmin, validateBody(bodies.weekCopy), postCopyWeek);
 router.get('/this-week', isAuthenticated, staffOrAdmin, getThisWeek);
 router.get('/milestones', isAuthenticated, staffOrAdmin, listPendingMilestones);
+router.get(
+  '/expiry-dashboard',
+  isAuthenticated,
+  staffOrAdmin,
+  validateQuery(queries.expiryDashboard),
+  listExpiringItems
+);
+router.post(
+  '/expiry-dashboard/remind',
+  isAuthenticated,
+  staffOrAdmin,
+  messageLimiter,
+  validateBody(bodies.expiryReminder),
+  sendExpiryReminder
+);
 router.get('/stats', isAuthenticated, staffOrAdmin, validateQuery(queries.year), getAdminStats);
 router.get('/reports/impact', isAuthenticated, staffOrAdmin, validateQuery(queries.impactReport), getImpactReport);
 router.get('/reports/impact.csv', isAuthenticated, staffOrAdmin, validateQuery(queries.impactReport), getImpactReportCsv);
@@ -230,6 +257,28 @@ router.put(
   assignVolunteerBuddy
 );
 router.delete('/volunteers/:userId/buddy', isAuthenticated, staffOrAdmin, clearVolunteerBuddy);
+router.get('/volunteers/:userId/staff-notes', isAuthenticated, staffOrAdmin, listVolunteerStaffNotes);
+router.post(
+  '/volunteers/:userId/staff-notes',
+  isAuthenticated,
+  staffOrAdmin,
+  validateBody(bodies.volunteerStaffNote),
+  createVolunteerStaffNote
+);
+router.put(
+  '/volunteers/:userId/staff-notes/:noteId',
+  isAuthenticated,
+  staffOrAdmin,
+  validateBody(bodies.volunteerStaffNote),
+  updateVolunteerStaffNote
+);
+router.delete(
+  '/volunteers/:userId/staff-notes/:noteId',
+  isAuthenticated,
+  staffOrAdmin,
+  deleteVolunteerStaffNote
+);
+
 router.get(
   '/volunteers/:userId/shift-notes',
   isAuthenticated,

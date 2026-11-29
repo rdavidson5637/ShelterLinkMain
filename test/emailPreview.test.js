@@ -23,6 +23,11 @@ const {
   buildPasswordReset,
   buildMilestoneThankYou,
   buildBuddyAssigned,
+  buildExpiryReminder,
+  buildNoShowFollowUp,
+  buildUsualAvailabilityAsk,
+  buildShelterAnnouncement,
+  buildShelterEventAttendees,
   buildVolunteerShiftNoteAlert,
 } = require('../utils/emailService');
 const { catalogIds, renderEmailPreviews, sampleData } = require('../utils/emailPreview');
@@ -88,6 +93,27 @@ const BUILDERS = [
   {
     id: 'buddy',
     build: (brand, samples) => buildBuddyAssigned(samples.buddy, brand),
+  },
+  {
+    id: 'expiry_reminder',
+    build: (brand, samples) => buildExpiryReminder(samples.expiryReminder, brand),
+  },
+  {
+    id: 'noshow_followup',
+    build: (brand, samples) => buildNoShowFollowUp(samples.noShow, brand),
+  },
+  {
+    id: 'usual_availability_ask',
+    build: (brand, samples) => buildUsualAvailabilityAsk(samples.usualAvailability, brand),
+  },
+  {
+    id: 'shelter_announcement',
+    build: (brand, samples) => buildShelterAnnouncement(samples.shelterAnnouncement, brand),
+  },
+  {
+    id: 'shelter_event_attendees',
+    build: (brand, samples) =>
+      buildShelterEventAttendees(samples.shelterEventAttendees, brand),
   },
   {
     id: 'volunteer_shift_note',

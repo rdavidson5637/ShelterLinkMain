@@ -3292,3 +3292,519 @@ body.staff-app .dashboard-main > section {
     border-bottom-width: 1px;
   }
 }
+
+/* SL-DAY-14: usual days matrix + week-sheet match list (ruled, not cards) */
+.usual-availability-table {
+  width: 100%;
+  max-width: 36rem;
+  border-collapse: collapse;
+  margin: 0.5rem 0 0;
+}
+
+.usual-availability-table th,
+.usual-availability-table td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.65rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.usual-availability-table thead th {
+  font-weight: 600;
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.usual-availability-table tbody th {
+  font-weight: 500;
+}
+
+.usual-availability-table input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.usual-availability-panel {
+  margin: 1rem 0 0;
+  padding: 0.85rem 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.usual-availability-heading {
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+}
+
+.usual-availability-lede,
+.usual-availability-loading,
+.usual-availability-empty {
+  margin: 0 0 0.65rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  max-width: var(--measure);
+}
+
+.usual-availability-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.usual-availability-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.usual-availability-row:last-child {
+  border-bottom: 0;
+}
+
+.usual-availability-email {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* SL-DAY-17: shelter announcements — ruled lists, not card grids */
+.shelter-announcements {
+  margin: 0 0 var(--section-gap);
+  max-width: var(--measure);
+}
+
+.shelter-announcements h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.announcement-home-list,
+.announcement-ruled-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.announcement-home-list > li,
+.announcement-ruled-list > li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.announcement-home-list > li:last-child,
+.announcement-ruled-list > li:last-child {
+  border-bottom: 0;
+}
+
+.announcement-home-list strong,
+.announcement-ruled-main strong {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.announcement-home-list p,
+.announcement-ruled-main p {
+  margin: 0 0 0.35rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.announcement-meta {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.announcement-compose {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.announcement-compose h2,
+.announcement-list-header h2 {
+  margin: 0 0 0.65rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.announcement-date-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+}
+
+.announcement-date-row label {
+  flex: 1 1 12rem;
+}
+
+.announcement-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.announcement-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.announcement-ruled-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.announcement-ruled-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.announcement-ruled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.announcement-ruled-actions button {
+  margin: 0;
+}
+
+.announcement-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* SL-DAY-18: public supplies wishlist (ruled list, no card grid) */
+.public-wishlist {
+  margin: var(--section-gap) 0 0;
+  padding-top: var(--section-gap);
+  border-top: 1px solid var(--border);
+}
+
+.public-wishlist h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.public-wishlist > p {
+  margin: 0 0 0.75rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.wishlist-updated {
+  margin: 0 0 0.75rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.wishlist-home-list,
+.wishlist-ruled-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.wishlist-home-list > li,
+.wishlist-ruled-list > li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.wishlist-home-list > li:last-child,
+.wishlist-ruled-list > li:last-child {
+  border-bottom: 0;
+}
+
+.wishlist-home-list strong,
+.wishlist-ruled-main strong {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.wishlist-meta,
+.wishlist-note {
+  margin: 0 0 0.35rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.wishlist-meta {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.wishlist-compose {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.wishlist-compose h2,
+.wishlist-list-header h2 {
+  margin: 0 0 0.65rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.wishlist-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+}
+
+.wishlist-field-row label {
+  flex: 1 1 12rem;
+}
+
+.wishlist-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.wishlist-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.wishlist-ruled-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.wishlist-ruled-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.wishlist-ruled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.wishlist-ruled-actions button {
+  margin: 0;
+}
+
+.wishlist-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* SL-DAY-20: one-off shelter events — ruled lists, not card grids */
+.event-compose {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.event-compose h2,
+.event-list-header h2,
+.event-attendee-section h2 {
+  margin: 0 0 0.65rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.event-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+}
+
+.event-field-row label {
+  flex: 1 1 10rem;
+}
+
+.event-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.event-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.event-ruled-list,
+.event-attendee-ruled {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.event-ruled-list > li,
+.event-attendee-ruled > li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.event-ruled-list > li:last-child,
+.event-attendee-ruled > li:last-child {
+  border-bottom: 0;
+}
+
+.event-ruled-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.event-ruled-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.event-ruled-main strong,
+.event-attendee-ruled strong {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.event-ruled-main p {
+  margin: 0 0 0.35rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.event-meta {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.event-ruled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.event-ruled-actions button {
+  margin: 0;
+}
+
+.event-attendee-section {
+  margin-top: var(--section-gap);
+  padding-top: var(--section-gap);
+  border-top: 1px solid var(--border);
+  max-width: var(--measure);
+}
+
+.event-attendee-ruled > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+}
+
+.event-volunteer-list,
+.event-staff-list {
+  max-width: 48rem;
+}
+
+.event-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Volunteer my-impact (SL-DAY-21): editorial ruled figures, not a card grid */
+.my-impact-figures {
+  margin: 0 0 var(--section-gap);
+  padding: 0;
+  border-top: 2px solid var(--text);
+  max-width: 36rem;
+}
+
+.my-impact-figures > div {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 7.5rem) 1fr;
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.my-impact-figures dt {
+  order: 2;
+  margin: 0;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.my-impact-figures dd {
+  order: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-heading);
+  color: var(--text);
+}
+
+.my-impact-note {
+  margin: 0 0 var(--section-gap);
+  max-width: var(--measure);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.my-impact-links {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
+}
