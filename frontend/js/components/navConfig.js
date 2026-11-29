@@ -5,6 +5,7 @@
 export const ADMIN_PRIMARY = [
   { id: 'dashboard', label: 'Dashboard', href: '/pages/admin/dashboard.html' },
   { id: 'shifts', label: 'Shifts', href: '/pages/admin/opportunities.html' },
+  { id: 'shift-patterns', label: 'Shift patterns', href: '/pages/admin/shift-patterns.html' },
   { id: 'day-sheet', label: 'Day sheet', href: '/pages/admin/day-sheet.html' },
   { id: 'sign-in-sheet', label: 'Sign-in sheet', href: '/pages/admin/sign-in-sheet.html' },
   { id: 'week-sheet', label: 'Week sheet', href: '/pages/admin/week-sheet.html' },
