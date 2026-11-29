@@ -43,6 +43,7 @@ export const ADMIN_INSIGHT = [
   { id: 'reports', label: 'Reports', href: '/pages/admin/reports.html', adminOnly: true },
   { id: 'impact-report', label: 'Impact report', href: '/pages/admin/impact-report.html' },
   { id: 'feedback', label: 'Feedback', href: '/pages/admin/feedback.html' },
+  { id: 'volunteer-checkins', label: 'Volunteer check-ins', href: '/pages/admin/volunteer-checkins.html' },
   { id: 'staff-help', label: 'Staff help', href: '/pages/admin/help/index.html' },
   { id: 'staff-guide', label: 'Staff guide', href: '/pages/admin/staff-guide.html' },
   { id: 'team', label: 'Team invites', href: '/pages/admin/team.html', adminOnly: true },

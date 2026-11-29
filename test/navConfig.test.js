@@ -31,7 +31,7 @@ test('filterNavForRole hides admin-only destinations from staff', async () => {
     'groups',
     'messages',
   ]);
-  assert.deepEqual(insight, ['impact-report', 'feedback', 'staff-help', 'staff-guide', 'security']);
+  assert.deepEqual(insight, ['impact-report', 'feedback', 'volunteer-checkins', 'staff-help', 'staff-guide', 'security']);
   assert.ok(manage.includes('qualifications'));
   assert.ok(!manage.includes('training'));
   assert.ok(!manage.includes('custom-fields'));

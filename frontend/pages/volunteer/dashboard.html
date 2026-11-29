@@ -46,6 +46,31 @@
           <ul id="shelterAnnouncementsList" class="announcement-home-list"></ul>
         </section>
 
+        <section id="checkinSection" class="checkin-prompt" hidden aria-labelledby="checkinHeading">
+          <h2 id="checkinHeading">How is volunteering going?</h2>
+          <p id="checkinLede" class="checkin-lede"></p>
+          <form id="checkinForm" novalidate>
+            <fieldset id="checkinHowFieldset">
+              <legend>So far it has been</legend>
+              <div id="checkinHowOptions" class="checkin-how"></div>
+            </fieldset>
+            <label for="checkinHelp">
+              What would help you?
+              <textarea id="checkinHelp" name="what_would_help" rows="3" maxlength="1000"></textarea>
+            </label>
+            <label for="checkinFree">
+              Anything else you want the team to know
+              <textarea id="checkinFree" name="free_text" rows="3" maxlength="2000"></textarea>
+            </label>
+            <p class="checkin-note">Every question is optional. Staff see your answers without your name unless they choose to show it.</p>
+            <div class="checkin-actions">
+              <button type="submit" id="checkinSend">Send to the team</button>
+              <button type="button" id="checkinNotNow" class="secondary">Not now</button>
+            </div>
+          </form>
+          <p id="checkinMessage" role="status" aria-live="polite"></p>
+        </section>
+
         <section>
           <article class="next-shift-panel" id="nextShiftCard">
             <h2>Your next shift</h2>
@@ -225,6 +250,7 @@
     <script type="module" src="/js/utils/errorHandler.js"></script>
     <script type="module" src="/js/utils/sessionManager.js"></script>
     <script type="module" src="/js/volunteer/dashboard.js"></script>
+    <script type="module" src="/js/volunteer/checkin-prompt.js"></script>
     <script type="module" src="/js/utils/footerYear.js"></script>
     <script type="module" src="/js/components/volunteerNav.js"></script>
   </body>

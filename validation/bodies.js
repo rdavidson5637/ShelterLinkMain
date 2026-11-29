@@ -915,6 +915,13 @@ const queries = {
       archived: qstr(10),
     })
     .strict(),
+  // SL-DAY-28: staff check-in list; names hidden unless show_names=1.
+  volunteerCheckins: z
+    .object({
+      show_names: qstr(10),
+      limit: qstr(5),
+    })
+    .strict(),
 };
 
 const weekCopy = z
@@ -1128,6 +1135,18 @@ const bodies = {
         .optional(),
       priority: z.enum(['high', 'medium', 'low']).optional(),
       note: optStr(500),
+    })
+    .strict(),
+  // SL-DAY-28: optional volunteer feedback check-in. No scores.
+  volunteerCheckinSubmit: z
+    .object({
+      how_it_went: z
+        .enum(['going_well', 'finding_my_feet', 'mixed', 'hard_going'])
+        .optional()
+        .nullable()
+        .or(z.literal('')),
+      what_would_help: optStr(1000),
+      free_text: optStr(2000),
     })
     .strict(),
   // SL-DAY-20: one-off shelter events (date, place, capacity, description).

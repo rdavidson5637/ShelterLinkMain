@@ -168,6 +168,12 @@ async function buildVolunteerExport(userId) {
        FROM volunteer_shift_notes WHERE user_id = ? ORDER BY id`,
     [id]
   );
+  const [feedbackCheckins] = await pool.execute(
+    `SELECT id, checkpoint_shift_count, status, how_it_went, what_would_help,
+            free_text, created_at
+       FROM volunteer_feedback_checkins WHERE user_id = ? ORDER BY id`,
+    [id]
+  );
   // SL-DAY-15: volunteer_staff_notes are staff-only and must never appear in
   // this export (admin GDPR or volunteer self-export). Do not SELECT them.
   const [fosterOffers] = await pool.execute(
@@ -241,6 +247,7 @@ async function buildVolunteerExport(userId) {
     messages,
     shift_notes: shiftNotes,
     volunteer_shift_notes: volunteerShiftNotes,
+    volunteer_feedback_checkins: feedbackCheckins,
     foster_offers: fosterOffers,
     references,
     background_checks: checks,
@@ -376,6 +383,7 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
       `UPDATE volunteer_shift_notes SET body = '[removed]' WHERE user_id = ?`,
       [id]
     );
+    await conn.execute('DELETE FROM volunteer_feedback_checkins WHERE user_id = ?', [id]);
     await conn.execute(
       `UPDATE foster_offers SET note = NULL WHERE user_id = ?`,
       [id]
