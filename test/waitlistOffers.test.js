@@ -373,8 +373,8 @@ test('claim confirms a trusted volunteer in instant mode', async () => {
       user_id: 3,
       claim_token: 'tok-claim',
       status: 'offered',
-      notified_at: '2026-11-23 10:00:00',
-      expires_at: '2026-11-24 10:00:00',
+      notified_at: new Date(Date.now() - 60 * 1000).toISOString(),
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     }],
   });
 
@@ -403,8 +403,8 @@ test('claim moves an untrusted volunteer to pending in instant mode', async () =
       user_id: 3,
       claim_token: 'tok-pending',
       status: 'offered',
-      notified_at: '2026-11-23 10:00:00',
-      expires_at: '2026-11-24 10:00:00',
+      notified_at: new Date(Date.now() - 60 * 1000).toISOString(),
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     }],
   });
 
