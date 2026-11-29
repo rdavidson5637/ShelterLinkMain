@@ -1039,6 +1039,36 @@ async function sendVolunteerShiftNoteAlert(staffEmail, details = {}) {
   return sendEmail(staffEmail, parts.subject, parts.html, parts.text);
 }
 
+/**
+ * Staff-triggered volunteer reference request (SL-DAY-27).
+ * Sent only on an explicit staff click. Email only.
+ */
+function buildReferenceRequest(details = {}, brand) {
+  const refereeName = escapeHtml(details.refereeName || 'there');
+  const volunteerName = escapeHtml(details.volunteerName || 'A volunteer');
+  const shelter = brand.name ? ` at ${brand.name}` : ' at the shelter';
+  const link = escapeHtml(details.link || '');
+  const expiresOn = escapeHtml(String(details.expiresOn || '').slice(0, 10) || 'in 14 days');
+  const subjectSuffix = brand.namePlain ? ` / ${brand.namePlain}` : '';
+  return withText(
+    `Reference request - ShelterLink${subjectSuffix}`,
+    `
+    <p>Hello ${refereeName},</p>
+    <p>${volunteerName} has listed you as a referee for volunteering${shelter} via ShelterLink.</p>
+    <p>Please complete this short confidential form:</p>
+    <p><a href="${link}">Provide a reference</a></p>
+    <p>This link expires on ${expiresOn}.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendReferenceRequestEmail(refereeEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildReferenceRequest(details, brand);
+  return sendEmail(refereeEmail, parts.subject, parts.html, parts.text);
+}
+
 module.exports = {
   currentShelterName,
   brandBits,
@@ -1101,4 +1131,6 @@ module.exports = {
   sendNoShowFollowUp,
   buildVolunteerShiftNoteAlert,
   sendVolunteerShiftNoteAlert,
+  buildReferenceRequest,
+  sendReferenceRequestEmail,
 };

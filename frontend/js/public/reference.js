@@ -33,10 +33,10 @@ async function loadRequest() {
       introEl.textContent = body.error || 'Unable to load this reference request.';
       return;
     }
-    const shelter = body.shelter_name ? ` for ${body.shelter_name}` : '';
-    introEl.textContent = `Hello ${body.referee_name || ''}. Please complete this confidential reference${shelter}${
-      body.referee_relationship ? ` (${body.referee_relationship})` : ''
-    }. It expires on ${String(body.expires_at || '').slice(0, 10)}.`;
+    const shelter = body.shelter_name ? ` at ${body.shelter_name}` : '';
+    const applicant = body.volunteer_name ? ` for ${body.volunteer_name}` : '';
+    const relationship = body.referee_relationship ? ` (${body.referee_relationship})` : '';
+    introEl.textContent = `Hello ${body.referee_name || ''}. Please complete this short confidential reference${applicant}${relationship}${shelter}. This link expires on ${String(body.expires_at || '').slice(0, 10)}.`;
     if (body.shelter_name) {
       applyShelterBrand({
         name: body.shelter_name,

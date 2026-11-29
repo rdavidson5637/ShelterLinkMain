@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const validator = require('validator');
 const { pool } = require('../config/database');
 const { todayIso, calendarDay } = require('../utils/shelterTime');
 
@@ -20,9 +21,10 @@ const CHECK_STATUSES = new Set([
   'expired',
 ]);
 
-const REFERENCE_STATUSES = new Set(['requested', 'received', 'declined', 'expired']);
+const REFERENCE_STATUSES = new Set(['pending', 'requested', 'received', 'declined', 'expired']);
 
-const REFERENCE_TOKEN_TTL_DAYS = 21;
+const REFERENCE_TOKEN_TTL_DAYS = 14;
+const MAX_REFEREES_PER_VOLUNTEER = 5;
 const STAFF_WARN_DAYS = 60;
 
 function hashToken(token) {
@@ -33,6 +35,12 @@ function generateReferenceToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+function normalizeRefereeEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  if (!email || !validator.isEmail(email)) return null;
+  return email;
+}
+
 function toSafeReference(row, { includeComments = false } = {}) {
   if (!row) return null;
   const base = {
@@ -41,13 +49,14 @@ function toSafeReference(row, { includeComments = false } = {}) {
     referee_name: row.referee_name,
     referee_email: row.referee_email,
     referee_relationship: row.referee_relationship || null,
-    requested_at: row.requested_at,
-    expires_at: row.expires_at,
+    created_at: row.created_at || row.requested_at || null,
+    requested_at: row.requested_at || null,
+    expires_at: row.expires_at || null,
     responded_at: row.responded_at || null,
-    is_suitable: row.is_suitable == null ? null : Number(row.is_suitable),
     status: row.status,
   };
   if (includeComments) {
+    base.is_suitable = row.is_suitable == null ? null : Number(row.is_suitable);
     base.comments = row.comments || null;
   }
   return base;
@@ -92,16 +101,132 @@ function normalizeCheckStatus(value) {
   return CHECK_STATUSES.has(v) ? v : null;
 }
 
+/**
+ * Applicant-supplied referee nomination. Saved with status='pending', no token,
+ * and no expiry. No email is ever sent until staff explicitly click Send.
+ */
+async function nominateReference({
+  userId,
+  refereeName,
+  refereeEmail,
+  refereeRelationship = null,
+} = {}) {
+  if (!userId) throw new Error('userId is required');
+  const name = String(refereeName || '').trim();
+  if (!name) {
+    const err = new Error('Referee name is required');
+    err.statusCode = 400;
+    throw err;
+  }
+  const email = normalizeRefereeEmail(refereeEmail);
+  if (!email) {
+    const err = new Error('A valid referee email address is required');
+    err.statusCode = 400;
+    throw err;
+  }
+  const relationship = refereeRelationship ? String(refereeRelationship).trim().slice(0, 200) : null;
+
+  const existing = await listReferencesForUser(userId, { includeComments: false });
+  if (
+    existing.some(
+      (r) =>
+        String(r.referee_email || '').toLowerCase() === email &&
+        ['pending', 'requested', 'received'].includes(r.status)
+    )
+  ) {
+    const err = new Error('This referee email is already listed on your application');
+    err.statusCode = 409;
+    throw err;
+  }
+  if (existing.length >= MAX_REFEREES_PER_VOLUNTEER) {
+    const err = new Error(`You can list up to ${MAX_REFEREES_PER_VOLUNTEER} referees`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const sql = `
+    INSERT INTO volunteer_references
+      (user_id, referee_name, referee_email, referee_relationship, requested_at, token_hash, expires_at, status)
+    VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'pending')
+  `;
+  const [result] = await pool.execute(sql, [
+    userId,
+    name.slice(0, 200),
+    email,
+    relationship || null,
+  ]);
+  const row = await findReferenceById(result.insertId);
+  return toSafeReference(row, { includeComments: false });
+}
+
+async function deletePendingReference(id, userId) {
+  if (!id || !userId) return false;
+  const [result] = await pool.execute(
+    `DELETE FROM volunteer_references WHERE id = ? AND user_id = ? AND status = 'pending'`,
+    [id, userId]
+  );
+  return Number(result.affectedRows) > 0;
+}
+
+/**
+ * Staff-triggered send (or resend after expiry) for an existing referee row.
+ * Generates a fresh 14-day token and moves status to 'requested'.
+ */
+async function issueReferenceRequest(id, { requestedBy = null, expiresAt = null } = {}) {
+  const row = await findReferenceById(id);
+  if (!row) return { ok: false, error: 'not_found' };
+  if (row.status !== 'pending' && row.status !== 'expired') {
+    return { ok: false, error: 'invalid_status', reference: toSafeReference(row, { includeComments: true }) };
+  }
+
+  const token = generateReferenceToken();
+  const tokenHash = hashToken(token);
+  const expires =
+    expiresAt ||
+    new Date(Date.now() + REFERENCE_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
+
+  const [result] = await pool.execute(
+    `
+      UPDATE volunteer_references
+      SET token_hash = ?,
+          requested_at = CURRENT_TIMESTAMP,
+          requested_by = ?,
+          expires_at = ?,
+          responded_at = NULL,
+          is_suitable = NULL,
+          comments = NULL,
+          status = 'requested'
+      WHERE id = ? AND status IN ('pending', 'expired')
+    `,
+    [tokenHash, requestedBy || null, expires, row.id]
+  );
+  if (!result.affectedRows) {
+    return { ok: false, error: 'invalid_status' };
+  }
+  const updated = await findReferenceById(row.id);
+  return {
+    ok: true,
+    reference: toSafeReference(updated, { includeComments: true }),
+    token,
+  };
+}
+
 async function createReferenceRequest({
   userId,
   refereeName,
   refereeEmail,
   refereeRelationship = null,
+  requestedBy = null,
   expiresAt = null,
 } = {}) {
   if (!userId) throw new Error('userId is required');
   if (!refereeName || !String(refereeName).trim()) throw new Error('refereeName is required');
-  if (!refereeEmail || !String(refereeEmail).trim()) throw new Error('refereeEmail is required');
+  const email = normalizeRefereeEmail(refereeEmail);
+  if (!email) {
+    const err = new Error('A valid referee email address is required');
+    err.statusCode = 400;
+    throw err;
+  }
 
   const token = generateReferenceToken();
   const tokenHash = hashToken(token);
@@ -111,14 +236,15 @@ async function createReferenceRequest({
 
   const sql = `
     INSERT INTO volunteer_references
-      (user_id, referee_name, referee_email, referee_relationship, token_hash, expires_at, status)
-    VALUES (?, ?, ?, ?, ?, ?, 'requested')
+      (user_id, referee_name, referee_email, referee_relationship, requested_by, token_hash, expires_at, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'requested')
   `;
   const [result] = await pool.execute(sql, [
     userId,
-    String(refereeName).trim(),
-    String(refereeEmail).trim().toLowerCase(),
-    refereeRelationship ? String(refereeRelationship).trim() : null,
+    String(refereeName).trim().slice(0, 200),
+    email,
+    refereeRelationship ? String(refereeRelationship).trim().slice(0, 200) : null,
+    requestedBy || null,
     tokenHash,
     expires,
   ]);
@@ -151,11 +277,35 @@ async function listReferencesForUser(userId, { includeComments = false } = {}) {
       SELECT *
       FROM volunteer_references
       WHERE user_id = ?
-      ORDER BY requested_at DESC, id DESC
+      ORDER BY COALESCE(requested_at, created_at) DESC, id DESC
     `,
     [userId]
   );
-  return rows.map((row) => toSafeReference(row, { includeComments }));
+  return (Array.isArray(rows) ? rows : []).map((row) =>
+    toSafeReference(row, { includeComments })
+  );
+}
+
+async function listReferencesForUsers(userIds = [], { includeComments = false } = {}) {
+  const unique = [...new Set(userIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+  const map = new Map();
+  if (!unique.length) return map;
+  const placeholders = unique.map(() => '?').join(', ');
+  const [rows] = await pool.execute(
+    `
+      SELECT *
+      FROM volunteer_references
+      WHERE user_id IN (${placeholders})
+      ORDER BY COALESCE(requested_at, created_at) DESC, id DESC
+    `,
+    unique
+  );
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const uid = Number(row.user_id);
+    if (!map.has(uid)) map.set(uid, []);
+    map.get(uid).push(toSafeReference(row, { includeComments }));
+  }
+  return map;
 }
 
 /**
@@ -479,6 +629,8 @@ async function getOnboardingChecklist(userId) {
   const checks = await listBackgroundChecksForUser(userId, { includeReference: true });
   const pendingWaivers = await Waiver.findPendingForUser(userId);
 
+  const pendingRefs = references.filter((r) => r.status === 'pending');
+  const requestedRefs = references.filter((r) => r.status !== 'pending');
   const receivedRefs = references.filter((r) => r.status === 'received');
   const clearChecks = checks.filter(
     (c) =>
@@ -489,7 +641,8 @@ async function getOnboardingChecklist(userId) {
   return {
     profile_complete: Boolean(profile),
     profile_approved: Boolean(profile && Number(profile.approved) === 1),
-    references_requested: references.length,
+    references_pending: pendingRefs.length,
+    references_requested: requestedRefs.length,
     references_received: receivedRefs.length,
     references: references,
     background_checks: checks,
@@ -559,6 +712,11 @@ async function getOnboardingPipeline() {
         (
           SELECT COUNT(*)::int
           FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'pending'
+        ) AS references_pending,
+        (
+          SELECT COUNT(*)::int
+          FROM volunteer_references vr
           WHERE vr.user_id = u.user_id AND vr.status = 'received'
         ) AS references_received,
         (
@@ -605,6 +763,7 @@ async function getOnboardingPipeline() {
       phone: row.phone || null,
       created_at: row.created_at,
       approved: Number(row.approved) === 1,
+      references_pending: Number(row.references_pending) || 0,
       references_received: Number(row.references_received) || 0,
       references_flagged: referencesFlagged,
       has_clear_background_check: Number(row.clear_checks) > 0,
@@ -627,19 +786,25 @@ module.exports = {
   CHECK_STATUSES,
   REFERENCE_STATUSES,
   REFERENCE_TOKEN_TTL_DAYS,
+  MAX_REFEREES_PER_VOLUNTEER,
   STAFF_WARN_DAYS,
   PIPELINE_STAGES,
   hashToken,
   generateReferenceToken,
+  normalizeRefereeEmail,
   toSafeReference,
   mapCheck,
   toSafeCheck,
   normalizeCheckType,
   normalizeCheckStatus,
+  nominateReference,
+  deletePendingReference,
+  issueReferenceRequest,
   createReferenceRequest,
   findReferenceById,
   findReferenceByToken,
   listReferencesForUser,
+  listReferencesForUsers,
   submitReferenceResponse,
   expireStaleReferences,
   upsertBackgroundCheck,

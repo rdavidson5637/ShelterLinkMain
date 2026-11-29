@@ -4,10 +4,54 @@ const Vetting = require('../models/Vetting');
 const { recordAudit } = require('../middleware/auditLog');
 const User = require('../models/User');
 const { isStaffOrAdmin, isAdminUser } = require('../middleware/auth');
-const { sendEmail } = require('../utils/emailService');
+const emailService = require('../utils/emailService');
 const { currentShelterName } = require('../utils/shelterBrand');
 const { pool } = require('../config/database');
 const { currentShelterId, isBypass, runWithShelter, runWithoutShelter } = require('../utils/shelterContext');
+
+function escapeHtmlBasic(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function volunteerDisplayName(volunteer) {
+  if (!volunteer) return 'A volunteer';
+  const full = `${volunteer.first_name || ''} ${volunteer.last_name || ''}`.trim();
+  return full || volunteer.name || 'A volunteer';
+}
+
+async function deliverReferenceEmail({ refereeEmail, refereeName, volunteer, link, expiresAt }) {
+  const volunteerName = volunteerDisplayName(volunteer);
+  const expiresOn = String(expiresAt || '').slice(0, 10);
+  if (typeof emailService.sendReferenceRequestEmail === 'function') {
+    await emailService.sendReferenceRequestEmail(refereeEmail, {
+      refereeName,
+      volunteerName,
+      link,
+      expiresOn,
+    });
+    return;
+  }
+  const shelterName = String(await currentShelterName()).replace(/[\r\n]/g, '').trim();
+  const shelterLabel = escapeHtmlBasic(shelterName) || 'the shelter';
+  await emailService.sendEmail(
+    refereeEmail,
+    `Reference request - ShelterLink${shelterName ? ` / ${shelterName}` : ''}`,
+    `
+      <p>Hello ${escapeHtmlBasic(refereeName)},</p>
+      <p>${escapeHtmlBasic(volunteerName)} has listed you as a referee for volunteering
+      at ${shelterLabel} via ShelterLink.</p>
+      <p>Please complete this short confidential form:</p>
+      <p><a href="${escapeHtmlBasic(link)}">Provide a reference</a></p>
+      <p>This link expires on ${escapeHtmlBasic(expiresOn)}.</p>
+      <p>Thank you,<br/>ShelterLink</p>
+    `
+  );
+}
 
 function ensureAuth(req, res) {
   if (!req.session || !req.session.userId) {
@@ -36,6 +80,9 @@ async function requestReference(req, res) {
     if (!referee_name || !referee_email) {
       return res.status(400).json({ error: 'referee_name and referee_email are required' });
     }
+    if (!Vetting.normalizeRefereeEmail(referee_email)) {
+      return res.status(400).json({ error: 'A valid referee_email is required' });
+    }
 
     const volunteer = await User.findById(userId);
     if (!volunteer) {
@@ -47,35 +94,156 @@ async function requestReference(req, res) {
       refereeName: referee_name,
       refereeEmail: referee_email,
       refereeRelationship: referee_relationship || null,
+      requestedBy: req.session?.userId || null,
     });
 
     const link = buildReferenceLink(token);
-    const shelterName = String(await currentShelterName()).replace(/[\r\n]/g, '').trim();
-    const shelterLabel = shelterName
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;') || 'the shelter';
     try {
-      await sendEmail(
-        referee_email,
-        `Reference request - ShelterLink${shelterName ? ` / ${shelterName}` : ''}`,
-        `
-        <p>Hello ${reference.referee_name},</p>
-        <p>${volunteer.first_name || 'A volunteer'} has listed you as a referee for volunteering
-        at ${shelterLabel} via ShelterLink.</p>
-        <p>Please complete this short confidential form:</p>
-        <p><a href="${link}">Provide a reference</a></p>
-        <p>This link expires on ${String(reference.expires_at).slice(0, 10)}.</p>
-        <p>Thank you,<br/>ShelterLink</p>
-        `
-      );
+      await deliverReferenceEmail({
+        refereeEmail: reference.referee_email,
+        refereeName: reference.referee_name,
+        volunteer,
+        link,
+        expiresAt: reference.expires_at,
+      });
     } catch (emailError) {
       console.error('[Vetting] reference email failed:', emailError.message);
+    }
+
+    try {
+      await recordAudit(req, {
+        action: 'volunteer.reference.request',
+        entityType: 'volunteer',
+        entityId: userId,
+        detail: { reference_id: reference.id },
+      });
+      if (res.locals) res.locals.auditWritten = true;
+    } catch (auditError) {
+      console.error('[Vetting] reference audit failed:', auditError.message);
     }
 
     return res.status(201).json({ reference, link_sent: true });
   } catch (error) {
     console.error('[Vetting] requestReference error:', error.message);
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+/**
+ * Staff explicit-click send for an applicant-nominated (pending) or expired
+ * reference. Issues a 14-day token and emails the referee. Email only, no SMS.
+ */
+async function sendReferenceRequest(req, res) {
+  try {
+    if (!isStaffOrAdmin(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const userId = Number(req.params.userId);
+    const refId = Number(req.params.id);
+    if (!Number.isFinite(userId) || !Number.isFinite(refId)) {
+      return res.status(400).json({ error: 'Valid userId and reference id are required' });
+    }
+
+    const volunteer = await User.findById(userId);
+    if (!volunteer) {
+      return res.status(404).json({ error: 'Volunteer not found' });
+    }
+
+    const existing = await Vetting.findReferenceById(refId);
+    if (!existing || Number(existing.user_id) !== userId) {
+      return res.status(404).json({ error: 'Reference not found' });
+    }
+
+    const issued = await Vetting.issueReferenceRequest(refId, {
+      requestedBy: req.session?.userId || null,
+    });
+    if (!issued.ok) {
+      if (issued.error === 'not_found') {
+        return res.status(404).json({ error: 'Reference not found' });
+      }
+      return res.status(409).json({
+        error: 'Reference request has already been sent or answered',
+      });
+    }
+
+    const link = buildReferenceLink(issued.token);
+    try {
+      await deliverReferenceEmail({
+        refereeEmail: issued.reference.referee_email,
+        refereeName: issued.reference.referee_name,
+        volunteer,
+        link,
+        expiresAt: issued.reference.expires_at,
+      });
+    } catch (emailError) {
+      console.error('[Vetting] sendReferenceRequest email failed:', emailError.message);
+    }
+
+    try {
+      await recordAudit(req, {
+        action: 'volunteer.reference.send',
+        entityType: 'volunteer',
+        entityId: userId,
+        detail: { reference_id: issued.reference.id },
+      });
+      if (res.locals) res.locals.auditWritten = true;
+    } catch (auditError) {
+      console.error('[Vetting] reference send audit failed:', auditError.message);
+    }
+
+    return res.status(200).json({ reference: issued.reference, link_sent: true });
+  } catch (error) {
+    console.error('[Vetting] sendReferenceRequest error:', error.message);
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+/**
+ * Applicant nominates a referee (name, email, optional relationship).
+ * Never sends an email — staff decide when to send on an explicit click.
+ */
+async function nominateMyReference(req, res) {
+  try {
+    if (!ensureAuth(req, res)) return;
+    const { referee_name, referee_email, referee_relationship } = req.body || {};
+    const reference = await Vetting.nominateReference({
+      userId: req.session.userId,
+      refereeName: referee_name,
+      refereeEmail: referee_email,
+      refereeRelationship: referee_relationship || null,
+    });
+    return res.status(201).json({
+      reference,
+      message: 'Referee saved. Staff will decide when to send the reference request.',
+    });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('[Vetting] nominateMyReference error:', error.message);
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+async function deleteMyPendingReference(req, res) {
+  try {
+    if (!ensureAuth(req, res)) return;
+    const refId = Number(req.params.id);
+    if (!Number.isFinite(refId) || refId <= 0) {
+      return res.status(400).json({ error: 'Invalid reference id' });
+    }
+    const deleted = await Vetting.deletePendingReference(refId, req.session.userId);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Unsent referee not found' });
+    }
+    return res.status(200).json({ deleted: true });
+  } catch (error) {
+    console.error('[Vetting] deleteMyPendingReference error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -290,21 +458,31 @@ async function getPublicReference(req, res) {
     }
     let shelterName = '';
     let hasLogo = false;
+    let volunteerName = '';
     if (row.shelter_id) {
-      const brand = await runWithShelter(row.shelter_id, async () => {
+      const ctxData = await runWithShelter(row.shelter_id, async () => {
         const [shelters] = await pool.execute(
           `SELECT name, (logo IS NOT NULL AND octet_length(logo) > 0) AS has_logo
              FROM shelters WHERE id = ? LIMIT 1`,
           [row.shelter_id]
         );
-        return shelters[0] || null;
+        const [volRows] = await pool.execute(
+          `SELECT first_name, last_name, name FROM users WHERE user_id = ? LIMIT 1`,
+          [row.user_id]
+        );
+        return { brand: shelters[0] || null, vol: volRows[0] || null };
       });
-      shelterName = brand && brand.name ? String(brand.name) : '';
-      hasLogo = Boolean(brand && brand.has_logo);
+      shelterName = ctxData.brand && ctxData.brand.name ? String(ctxData.brand.name) : '';
+      hasLogo = Boolean(ctxData.brand && ctxData.brand.has_logo);
+      if (ctxData.vol) {
+        const full = `${ctxData.vol.first_name || ''} ${ctxData.vol.last_name || ''}`.trim();
+        volunteerName = full || (ctxData.vol.name ? String(ctxData.vol.name) : '');
+      }
     }
     return res.status(200).json({
       referee_name: row.referee_name,
       referee_relationship: row.referee_relationship,
+      volunteer_name: volunteerName || null,
       expires_at: row.expires_at,
       status: row.status,
       shelter_name: shelterName,
@@ -390,6 +568,9 @@ async function getPublicReferenceLogo(req, res) {
 
 module.exports = {
   requestReference,
+  sendReferenceRequest,
+  nominateMyReference,
+  deleteMyPendingReference,
   listVolunteerReferences,
   listMyReferences,
   listBackgroundChecks,
