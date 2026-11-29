@@ -37,7 +37,7 @@ const { inferFromRequest } = require('../middleware/auditLog');
 
 const ROOT = path.join(__dirname, '..');
 const MIGRATION = fs.readFileSync(
-  path.join(ROOT, 'database/064_noshow_followup.pg.sql'),
+  path.join(ROOT, 'database/069_noshow_followup.pg.sql'),
   'utf8'
 );
 const SCHEMA = fs.readFileSync(path.join(ROOT, 'database/schema.pg.sql'), 'utf8');
@@ -79,7 +79,7 @@ test('migration 063 adds contacted and follow-up columns', () => {
   assert.match(MIGRATION, /applications_no_show_contacted_idx/);
   assert.match(SCHEMA, /no_show_contacted_at/);
   assert.match(SCHEMA, /no_show_followup_sent_at/);
-  assert.match(SETUP_DB, /063_noshow_followup\.pg\.sql/);
+  assert.match(SETUP_DB, /069_noshow_followup\.pg\.sql/);
 });
 
 test('routes and nav expose the staff no-show follow-up queue', () => {

@@ -653,6 +653,42 @@ const inductionProgress = z
   })
   .strict();
 
+const volunteerBuddy = z
+  .object({
+    buddy_user_id: idValue.optional(),
+    buddyUserId: idValue.optional(),
+    notify: optFlag,
+  })
+  .strict()
+  .refine((body) => body.buddy_user_id != null || body.buddyUserId != null, {
+    message: 'Choose a buddy from the volunteer list.',
+  });
+
+const volunteerShiftNote = z
+  .object({
+    application_id: optId,
+    applicationId: optId,
+    body: z.string().trim().min(1).max(500),
+    notify: optFlag,
+  })
+  .strict()
+  .refine((body) => body.application_id != null || body.applicationId != null, {
+    message: 'application_id is required',
+  });
+
+const volunteerStaffNote = z
+  .object({
+    body: str(4000).optional(),
+    note: str(4000).optional(),
+  })
+  .strict()
+  .refine((body) => {
+    const text = String(body.body ?? body.note ?? '').trim();
+    return text.length > 0;
+  }, {
+    message: 'Write a note before saving.',
+  });
+
 const shelterResourceLink = z
   .object({
     title: optStr(200),
@@ -793,6 +829,11 @@ const queries = {
     .strict(),
   animals: z.object({ species: qstr(40), status: qstr(40) }).strict(),
   careGaps: z.object({ days: z.string().regex(/^\d{1,2}$/).optional() }).strict(),
+  expiryDashboard: z
+    .object({
+      days: z.string().regex(/^\d{1,2}$/).optional(),
+    })
+    .strict(),
   incidents: z
     .object({
       animal_id: qstr(20),
@@ -854,6 +895,24 @@ const queries = {
     .object({
       active: qstr(10),
       all: qstr(10),
+    })
+    .strict(),
+  shelterAnnouncements: z
+    .object({
+      all: qstr(10),
+      archived: qstr(10),
+    })
+    .strict(),
+  shelterWishlist: z
+    .object({
+      all: qstr(10),
+      archived: qstr(10),
+    })
+    .strict(),
+  shelterEvents: z
+    .object({
+      all: qstr(10),
+      archived: qstr(10),
     })
     .strict(),
 };
@@ -947,9 +1006,175 @@ const bodies = {
   customField,
   inductionItem,
   inductionProgress,
+  volunteerBuddy,
+  volunteerShiftNote,
+  volunteerStaffNote,
+  expiryReminder: z
+    .object({
+      kind: z.enum(['background_check', 'document', 'qualification']),
+      id: idValue,
+      message: optStr(2000),
+      send_email: optFlag,
+    })
+    .strict(),
+  // SL-DAY-14: replace usual weekday + part-of-day slots.
+  usualAvailability: z
+    .object({
+      slots: z
+        .array(
+          z
+            .object({
+              weekday: z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']),
+              part_of_day: z.enum(['morning', 'afternoon', 'evening']),
+            })
+            .strict()
+        )
+        .max(21)
+        .optional(),
+      availability: z
+        .array(
+          z
+            .object({
+              weekday: z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']),
+              part_of_day: z.enum(['morning', 'afternoon', 'evening']),
+            })
+            .strict()
+        )
+        .max(21)
+        .optional(),
+    })
+    .strict(),
+  usualAvailabilityEmail: z
+    .object({
+      user_id: idValue.optional(),
+      userId: idValue.optional(),
+    })
+    .strict()
+    .refine((body) => body.user_id != null || body.userId != null, {
+      message: 'user_id is required',
+    }),
   shelterResourceLink,
   shelterResourceFileMeta,
   shelterResourceUpdate,
+  // SL-DAY-17: short dated shelter notices for volunteers.
+  shelterAnnouncementCreate: z
+    .object({
+      title: optStr(160),
+      body: optStr(2000),
+      message: optStr(2000),
+      posted_on: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+      postedOn: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+      expires_on: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+      expiresOn: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+    })
+    .strict(),
+  shelterAnnouncementUpdate: z
+    .object({
+      title: optStr(160),
+      body: optStr(2000),
+      message: optStr(2000),
+      posted_on: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+      postedOn: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+      expires_on: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+      expiresOn: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .nullable(),
+    })
+    .strict(),
+  // SL-DAY-18: public supplies wishlist items (name, quantity, priority, note).
+  shelterWishlistCreate: z
+    .object({
+      name: optStr(160),
+      quantity: z.union([z.number().int().min(1).max(9999), z.string().regex(/^[1-9]\d{0,3}$/)]),
+      priority: z.enum(['high', 'medium', 'low']).optional(),
+      note: optStr(500),
+    })
+    .strict(),
+  shelterWishlistUpdate: z
+    .object({
+      name: optStr(160),
+      quantity: z
+        .union([z.number().int().min(1).max(9999), z.string().regex(/^[1-9]\d{0,3}$/)])
+        .optional(),
+      priority: z.enum(['high', 'medium', 'low']).optional(),
+      note: optStr(500),
+    })
+    .strict(),
+  // SL-DAY-20: one-off shelter events (date, place, capacity, description).
+  shelterEventCreate: z
+    .object({
+      title: optStr(160),
+      description: optStr(4000),
+      body: optStr(4000),
+      event_date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      eventDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      location: optStr(200),
+      place: optStr(200),
+      capacity: z.union([
+        z.number().int().min(1).max(9999),
+        z.string().regex(/^[1-9]\d{0,3}$/),
+      ]),
+    })
+    .strict(),
+  shelterEventUpdate: z
+    .object({
+      title: optStr(160),
+      description: optStr(4000),
+      body: optStr(4000),
+      event_date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      eventDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      location: optStr(200),
+      place: optStr(200),
+      capacity: z
+        .union([
+          z.number().int().min(1).max(9999),
+          z.string().regex(/^[1-9]\d{0,3}$/),
+        ])
+        .optional(),
+    })
+    .strict(),
   reorderFields,
   template,
   templateFromForm,

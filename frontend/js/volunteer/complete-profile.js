@@ -1,4 +1,4 @@
-import { apiRequest } from '../config.js';
+import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, logoutEverywhere } from '../auth.js';
 import { renderTagChips, getSelectedTagIds } from '../components/tagChips.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
@@ -15,10 +15,13 @@ const interestTagsEl = document.getElementById('interestTags');
 const saveInterestsButton = document.getElementById('saveInterestsButton');
 const saveFosterButton = document.getElementById('saveFosterButton');
 const saveAwayButton = document.getElementById('saveAwayButton');
+const saveUsualAvailabilityButton = document.getElementById('saveUsualAvailabilityButton');
 const saveMarketingButton = document.getElementById('saveMarketingButton');
 const saveEmergencyContactButton = document.getElementById('saveEmergencyContactButton');
 const awayUntilInput = document.getElementById('away_until');
 const marketingConsentInput = document.getElementById('marketing_consent');
+const usualAvailabilityTable = document.getElementById('usualAvailabilityTable');
+const usualAvailabilityStatus = document.getElementById('usualAvailabilityStatus');
 
 const FOSTER_BOOL_FIELDS = [
   'has_garden',
@@ -229,9 +232,10 @@ function setFormViewOnly(isViewOnly) {
     if (el.type === 'hidden') return;
     const inFoster = el.closest('#fosterHomeSection');
     const inAway = el.closest('#awayModeSection');
+    const inUsual = el.closest('#usualAvailabilitySection');
     const inMarketing = el.closest('#marketingConsentSection');
     const inEmergency = el.closest('#emergencyContactSection');
-    if (inFoster || inAway || inMarketing || inEmergency) {
+    if (inFoster || inAway || inUsual || inMarketing || inEmergency) {
       el.readOnly = false;
       el.disabled = false;
       return;
@@ -479,6 +483,72 @@ async function saveNotificationPrefs() {
   }
 }
 
+function collectUsualAvailabilitySlots() {
+  if (!usualAvailabilityTable) return [];
+  const slots = [];
+  usualAvailabilityTable.querySelectorAll('tbody tr[data-weekday]').forEach((row) => {
+    const weekday = row.getAttribute('data-weekday');
+    row.querySelectorAll('input[type="checkbox"][data-part]').forEach((input) => {
+      if (input.checked) {
+        slots.push({ weekday, part_of_day: input.getAttribute('data-part') });
+      }
+    });
+  });
+  return slots;
+}
+
+function fillUsualAvailability(slots = []) {
+  if (!usualAvailabilityTable) return;
+  const selected = new Set(
+    (slots || []).map((s) => `${s.weekday}:${s.part_of_day}`)
+  );
+  usualAvailabilityTable.querySelectorAll('tbody tr[data-weekday]').forEach((row) => {
+    const weekday = row.getAttribute('data-weekday');
+    row.querySelectorAll('input[type="checkbox"][data-part]').forEach((input) => {
+      const key = `${weekday}:${input.getAttribute('data-part')}`;
+      input.checked = selected.has(key);
+    });
+  });
+}
+
+async function loadUsualAvailability() {
+  try {
+    const res = await apiRequest('/volunteer/usual-availability', { method: 'GET' });
+    if (!res.ok) return;
+    const body = await res.json();
+    fillUsualAvailability(body.slots || []);
+  } catch (error) {
+    console.error('[Profile] loadUsualAvailability error:', error);
+  }
+}
+
+async function saveUsualAvailability() {
+  setMessage();
+  if (usualAvailabilityStatus) usualAvailabilityStatus.textContent = '';
+  try {
+    const res = await apiRequest('/volunteer/usual-availability', {
+      method: 'PUT',
+      body: { slots: collectUsualAvailabilitySlots() },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMessage('error', body.error || 'Failed to save usual days');
+      return;
+    }
+    fillUsualAvailability(body.slots || []);
+    const count = (body.slots || []).length;
+    const note =
+      count === 0
+        ? 'Usual days cleared.'
+        : `Saved ${count} usual day${count === 1 ? '' : 's'}.`;
+    setMessage('success', note);
+    if (usualAvailabilityStatus) usualAvailabilityStatus.textContent = note;
+  } catch (error) {
+    console.error('[Profile] saveUsualAvailability error:', error);
+    setMessage('error', 'Network error while saving usual days');
+  }
+}
+
 async function checkExistingProfile() {
   try {
     const res = await apiRequest('/volunteer/profile', { method: 'GET' });
@@ -575,10 +645,57 @@ async function handleSubmit(event) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function loadBuddy() {
+  const card = document.getElementById('buddyProfileCard');
+  const el = document.getElementById('buddyProfileDetails');
+  if (!card || !el) return;
+  try {
+    const res = await apiRequest('/buddy/me', { method: 'GET' });
+    if (!res.ok) {
+      card.hidden = true;
+      return;
+    }
+    const data = await res.json();
+    const lines = [];
+    if (data.as_volunteer?.buddy?.name) {
+      lines.push(
+        `<p>Your buddy is <strong>${escapeHtml(data.as_volunteer.buddy.name)}</strong>.</p>`
+      );
+    }
+    const mentees = Array.isArray(data.as_buddy) ? data.as_buddy : [];
+    if (mentees.length) {
+      const names = mentees
+        .map((row) => escapeHtml(row.volunteer?.name || 'a volunteer'))
+        .join(', ');
+      lines.push(`<p>You are a buddy for <strong>${names}</strong>.</p>`);
+    }
+    if (!lines.length) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    el.innerHTML = lines.join('');
+  } catch (error) {
+    console.error('[Profile] buddy error:', error);
+    card.hidden = true;
+  }
+}
+
 async function init() {
   await requireAuth();
   setDateBounds();
   const existingProfile = await checkExistingProfile();
+  await loadBuddy();
+  await loadUsualAvailability();
 
   if (!existingProfile) {
     await loadCustomFields();
@@ -596,6 +713,11 @@ async function init() {
   saveFosterButton?.addEventListener('click', (event) => {
     event.preventDefault();
     saveFosterHome();
+  });
+
+  saveUsualAvailabilityButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    saveUsualAvailability();
   });
 
   saveAwayButton?.addEventListener('click', (event) => {
@@ -635,6 +757,66 @@ async function init() {
   if (existingProfile) {
     fillNotificationPrefs(existingProfile);
   }
+
+  bindMyDataExport();
+}
+
+function getFilenameFromDisposition(contentDisposition) {
+  const match = /filename="?([^"]+)"?/i.exec(contentDisposition || '');
+  return match?.[1] || null;
+}
+
+async function downloadMyData(format) {
+  const jsonBtn = document.getElementById('exportMyDataJsonButton');
+  const zipBtn = document.getElementById('exportMyDataZipButton');
+  const msg = document.getElementById('exportMyDataMessage');
+  const buttons = [jsonBtn, zipBtn].filter(Boolean);
+  buttons.forEach((btn) => {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+  });
+  if (msg) msg.textContent = 'Preparing download…';
+  try {
+    const qs = format === 'zip' ? '?format=zip' : '';
+    const response = await fetch(`${API_URL}/volunteer/data-export${qs}`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const blob = await response.blob();
+    const fallback = format === 'zip'
+      ? `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.zip`
+      : `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = getFilenameFromDisposition(response.headers.get('Content-Disposition')) || fallback;
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+    if (msg) msg.textContent = 'Download started.';
+  } catch (error) {
+    console.error('[Profile] downloadMyData error:', error);
+    if (msg) msg.textContent = 'Unable to download your data right now. Please try again.';
+  } finally {
+    buttons.forEach((btn) => {
+      btn.disabled = false;
+      btn.setAttribute('aria-busy', 'false');
+    });
+  }
+}
+
+function bindMyDataExport() {
+  document.getElementById('exportMyDataJsonButton')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    downloadMyData('json');
+  });
+  document.getElementById('exportMyDataZipButton')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    downloadMyData('zip');
+  });
 }
 
 document.addEventListener('DOMContentLoaded', init);

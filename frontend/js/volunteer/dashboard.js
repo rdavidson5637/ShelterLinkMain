@@ -43,6 +43,9 @@ const appleCalLink = document.getElementById('appleCalLink');
 const googleCalLink = document.getElementById('googleCalLink');
 const logoutButton = document.getElementById('logoutButton');
 const exportHoursCsvButton = document.getElementById('exportHoursCsvButton');
+const exportMyDataButton = document.getElementById('exportMyDataButton');
+const exportMyDataJsonButton = document.getElementById('exportMyDataJsonButton');
+const exportMyDataZipButton = document.getElementById('exportMyDataZipButton');
 let icalUrl = '';
 let impactSnapshot = null;
 let displayName = 'Volunteer';
@@ -68,6 +71,43 @@ function setImpactStats(stats = {}) {
   if (totalHoursEl) totalHoursEl.textContent = stats.totalHours ?? 0;
   if (shiftsCompletedEl) shiftsCompletedEl.textContent = stats.shiftsCompleted ?? 0;
   if (currentStreakEl) currentStreakEl.textContent = stats.currentStreak ?? 0;
+}
+
+async function loadShelterAnnouncements() {
+  const section = document.getElementById('shelterAnnouncementsSection');
+  const list = document.getElementById('shelterAnnouncementsList');
+  if (!section || !list) return;
+  try {
+    const res = await apiRequest('/announcements', { method: 'GET' });
+    if (!res.ok) {
+      section.hidden = true;
+      return;
+    }
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      section.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    list.innerHTML = items
+      .map((item) => {
+        const posted = item.posted_on ? String(item.posted_on).slice(0, 10) : '';
+        const expires = item.expires_on ? String(item.expires_on).slice(0, 10) : '';
+        return `<li>
+          <strong>${escapeHtml(item.title || 'Notice')}</strong>
+          <p>${escapeHtml(item.body || '')}</p>
+          <p class="announcement-meta">Posted ${escapeHtml(posted)}${
+            expires ? ` · Until ${escapeHtml(expires)}` : ''
+          }</p>
+        </li>`;
+      })
+      .join('');
+    section.hidden = false;
+  } catch (error) {
+    console.error('[Dashboard] announcements error:', error);
+    section.hidden = true;
+  }
 }
 
 async function loadOnboardingChecklist() {
@@ -120,6 +160,44 @@ async function loadInductionChecklist() {
       .join('')}</ul>`;
   } catch (error) {
     console.error('[Dashboard] induction checklist error:', error);
+    card.hidden = true;
+  }
+}
+
+async function loadBuddy() {
+  const card = document.getElementById('buddyCard');
+  const el = document.getElementById('buddyDetails');
+  if (!card || !el) return;
+  try {
+    const res = await apiRequest('/buddy/me', { method: 'GET' });
+    if (!res.ok) {
+      card.hidden = true;
+      return;
+    }
+    const data = await res.json();
+    const lines = [];
+    if (data.as_volunteer?.buddy?.name) {
+      lines.push(
+        `<p>Your buddy is <strong>${escapeHtml(data.as_volunteer.buddy.name)}</strong>.</p>`
+      );
+    }
+    const mentees = Array.isArray(data.as_buddy) ? data.as_buddy : [];
+    if (mentees.length) {
+      const names = mentees
+        .map((row) => escapeHtml(row.volunteer?.name || 'a volunteer'))
+        .join(', ');
+      lines.push(
+        `<p>You are a buddy for <strong>${names}</strong>.</p>`
+      );
+    }
+    if (!lines.length) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    el.innerHTML = lines.join('');
+  } catch (error) {
+    console.error('[Dashboard] buddy error:', error);
     card.hidden = true;
   }
 }
@@ -609,6 +687,43 @@ async function exportMyHoursCSV() {
     setExportButtonLoading(false);
   }
 }
+
+async function exportMyData(format = 'json') {
+  const buttons = [exportMyDataButton, exportMyDataJsonButton, exportMyDataZipButton].filter(Boolean);
+  buttons.forEach((btn) => {
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+  });
+  try {
+    const qs = format === 'zip' ? '?format=zip' : '';
+    const response = await fetch(`${API_URL}/volunteer/data-export${qs}`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error(`Export failed (${response.status})`);
+    const blob = await response.blob();
+    const fallback = format === 'zip'
+      ? `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.zip`
+      : `my-shelterlink-data-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = getFilenameFromDisposition(response.headers.get('Content-Disposition')) || fallback;
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(downloadUrl);
+  } catch (error) {
+    console.error('[Dashboard] exportMyData error:', error);
+    alert('Unable to download your data right now. Please try again.');
+  } finally {
+    buttons.forEach((btn) => {
+      btn.disabled = false;
+      btn.setAttribute('aria-busy', 'false');
+    });
+  }
+}
 async function init() {
   mountInstallPrompt(document.getElementById('installPrompt'));
   mountPushToggle(document.getElementById('pushToggle'));
@@ -619,7 +734,9 @@ async function init() {
     userNameEl.textContent = displayName;
   }
   await loadOnboardingChecklist();
+  await loadShelterAnnouncements();
   await loadInductionChecklist();
+  await loadBuddy();
   const profile = await fetchProfile();
   if (profile === null) {
     renderProfileIncomplete();
@@ -646,6 +763,24 @@ async function init() {
   documentUploadForm?.addEventListener('submit', handleDocumentUpload);
   if (logoutButton) logoutButton.addEventListener('click', (event) => { event.preventDefault(); logout(); });
   if (exportHoursCsvButton) exportHoursCsvButton.addEventListener('click', (event) => { event.preventDefault(); exportMyHoursCSV(); });
+  if (exportMyDataButton) {
+    exportMyDataButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      exportMyData('json');
+    });
+  }
+  if (exportMyDataJsonButton) {
+    exportMyDataJsonButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      exportMyData('json');
+    });
+  }
+  if (exportMyDataZipButton) {
+    exportMyDataZipButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      exportMyData('zip');
+    });
+  }
   if (downloadImpactButton) {
     downloadImpactButton.addEventListener('click', () => {
       if (!impactCanvas) return;

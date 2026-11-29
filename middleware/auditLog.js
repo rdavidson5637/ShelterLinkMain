@@ -61,6 +61,63 @@ function inferFromRequest(req) {
   else if (resource === 'admin' && segments[1] === 'volunteers' && segments.includes('merge')) {
     action = segments.includes('preview') ? 'volunteer.merge.preview' : 'volunteer.merge';
   }
+  else if (segments.includes('milestones') && resource === 'admin' && method === 'POST') {
+    action = 'volunteer.milestone.email';
+  }
+  else if (resource === 'admin' && segments[1] === 'volunteers' && segments.includes('buddy')) {
+    if (method === 'PUT') action = 'volunteer.buddy.assign';
+    else if (method === 'DELETE') action = 'volunteer.buddy.clear';
+  }
+  else if (resource === 'admin' && segments[1] === 'volunteers' && segments.includes('staff-notes')) {
+    if (method === 'POST') action = 'volunteer.staff_note.create';
+    else if (method === 'PUT' || method === 'PATCH') action = 'volunteer.staff_note.update';
+    else if (method === 'DELETE') action = 'volunteer.staff_note.delete';
+  }
+  else if (resource === 'admin' && segments[1] === 'expiry-dashboard' && segments.includes('remind')) {
+    action = 'expiry.reminder.email';
+  }
+  else if (resource === 'applications' && segments.includes('swap')) {
+    action = method === 'DELETE' ? 'swap.cancel' : 'swap.request';
+  }
+  else if (resource === 'applications' && segments.includes('swaps')) {
+    if (segments.includes('claim') || segments.includes('claim-by-token')) action = 'swap.claim';
+    else if (method === 'DELETE') action = 'swap.cancel';
+  }
+  else if (resource === 'volunteer-shift-notes' && method === 'POST') {
+    action = 'volunteer.shift_note.save';
+  }
+  else if (
+    resource === 'opportunities' &&
+    segments.includes('usual-availability') &&
+    method === 'POST'
+  ) {
+    action = 'usual_availability.email';
+  }
+  else if (resource === 'announcements') {
+    if (segments.includes('email') && method === 'POST') action = 'announcement.email';
+    else if (segments.includes('archive') && method === 'POST') action = 'announcement.archive';
+    else if (method === 'POST') action = 'announcement.create';
+    else if (method === 'PUT' || method === 'PATCH') action = 'announcement.update';
+  }
+  else if (resource === 'wishlist') {
+    if (segments.includes('archive') && method === 'POST') action = 'wishlist.archive';
+    else if (method === 'POST') action = 'wishlist.create';
+    else if (method === 'PUT' || method === 'PATCH') action = 'wishlist.update';
+  }
+  else if (resource === 'events') {
+    if (segments.includes('email') && method === 'POST') action = 'event.email';
+    else if (segments.includes('archive') && method === 'POST') action = 'event.archive';
+    else if (segments.includes('signup') && method === 'POST') action = 'event.signup';
+    else if (segments.includes('cancel') && method === 'POST') action = 'event.cancel';
+    else if (method === 'POST') action = 'event.create';
+    else if (method === 'PUT' || method === 'PATCH') action = 'event.update';
+  }
+  else if (resource === 'animals') {
+    if (segments.includes('photo') && method === 'POST') action = 'animal.photo';
+    else if (segments.includes('activity') && method === 'POST') action = 'animal.activity';
+    else if (method === 'POST') action = 'animal.create';
+    else if (method === 'PUT' || method === 'PATCH') action = 'animal.update';
+  }
 
   const entityType =
     resource === 'admin' && segments[1] === 'volunteers'

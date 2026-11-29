@@ -84,6 +84,16 @@ function renderAnimal(a) {
   }${handling}</span></li>`;
 }
 
+function isShortStaffedShift(opp) {
+  const filled = (opp.volunteers || []).length;
+  const max =
+    opp.max_volunteers == null || opp.max_volunteers === ''
+      ? null
+      : Number(opp.max_volunteers);
+  if (max == null) return filled === 0;
+  return filled < max;
+}
+
 function renderShift(opp) {
   const animals = (opp.animals || []).map(renderAnimal).join('');
   const volunteers = opp.volunteers || [];
@@ -91,6 +101,16 @@ function renderShift(opp) {
     ? volunteers.map(renderVolunteerRow).join('')
     : '<tr><td colspan="3">No accepted volunteers yet.</td></tr>';
   const urgent = opp.is_urgent ? ' <strong>(URGENT)</strong>' : '';
+  const shortStaffed = isShortStaffedShift(opp);
+  const usualPanel = shortStaffed
+    ? `<div
+         class="usual-availability-panel no-print"
+         data-opportunity-id="${Number(opp.opportunity_id)}"
+         aria-live="polite"
+       >
+         <p class="usual-availability-loading">Looking up usual availability…</p>
+       </div>`
+    : '';
 
   return `
     <article class="week-sheet-shift">
@@ -116,18 +136,212 @@ function renderShift(opp) {
         </thead>
         <tbody>${tableBody}</tbody>
       </table>
+      ${usualPanel}
     </article>
   `;
 }
 
-function renderDay(day) {
+function renderUsualAvailabilityPanel(panel, summary) {
+  const match = summary.match || {};
+  const volunteers = Array.isArray(summary.volunteers) ? summary.volunteers : [];
+  const matchLabel = [match.weekday_label, match.part_label]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  if (!volunteers.length) {
+    panel.innerHTML = `<p class="usual-availability-empty">No approved volunteers marked usual availability for ${escapeHtml(
+      matchLabel || 'this part of the day'
+    )}.</p>`;
+    return;
+  }
+
+  const rows = volunteers
+    .map((v) => {
+      const name = escapeHtml(v.name || 'Volunteer');
+      const email = escapeHtml(v.email || '');
+      const disabled = v.email ? '' : ' disabled';
+      return `<li class="usual-availability-row">
+        <div>
+          <strong>${name}</strong>
+          ${email ? `<span class="usual-availability-email">${email}</span>` : ''}
+        </div>
+        <button
+          type="button"
+          class="secondary button-secondary button-small"
+          data-email-user="${Number(v.user_id)}"
+          ${disabled}
+        >Email about this shift</button>
+      </li>`;
+    })
+    .join('');
+
+  panel.innerHTML = `
+    <h4 class="usual-availability-heading">Usually available (${escapeHtml(matchLabel)})</h4>
+    <p class="usual-availability-lede">Same shelter only. Email sends only when you click.</p>
+    <ul class="usual-availability-list">${rows}</ul>
+  `;
+
+  panel.querySelectorAll('[data-email-user]').forEach((button) => {
+    button.addEventListener('click', () => {
+      emailUsualAvailability(
+        Number(panel.getAttribute('data-opportunity-id')),
+        Number(button.getAttribute('data-email-user')),
+        button
+      );
+    });
+  });
+}
+
+async function loadUsualAvailabilityPanels() {
+  if (!contentEl) return;
+  const panels = Array.from(
+    contentEl.querySelectorAll('.usual-availability-panel[data-opportunity-id]')
+  );
+  await Promise.all(
+    panels.map(async (panel) => {
+      const id = Number(panel.getAttribute('data-opportunity-id'));
+      try {
+        const res = await apiRequest(`/opportunities/${id}/usual-availability`, {
+          method: 'GET',
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          panel.innerHTML = `<p class="usual-availability-empty">${escapeHtml(
+            err.error || 'Could not load usual availability.'
+          )}</p>`;
+          return;
+        }
+        const summary = await res.json();
+        renderUsualAvailabilityPanel(panel, summary);
+      } catch (error) {
+        console.error('[WeekSheet] usual availability error:', error);
+        panel.innerHTML =
+          '<p class="usual-availability-empty">Could not load usual availability.</p>';
+      }
+    })
+  );
+}
+
+async function emailUsualAvailability(opportunityId, userId, button) {
+  if (!opportunityId || !userId) return;
+  const original = button?.textContent || 'Email about this shift';
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Sending…';
+  }
+  try {
+    const res = await apiRequest(`/opportunities/${opportunityId}/usual-availability/email`, {
+      method: 'POST',
+      body: { user_id: userId },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setMessage('error', body.error || 'Could not send email.');
+      if (button) {
+        button.disabled = false;
+        button.textContent = original;
+      }
+      return;
+    }
+    setMessage('success', 'Email sent.');
+    if (button) button.textContent = 'Emailed';
+  } catch (error) {
+    console.error('[WeekSheet] email usual availability error:', error);
+    setMessage('error', 'Network error while sending email.');
+    if (button) {
+      button.disabled = false;
+      button.textContent = original;
+    }
+  }
+}
+
+function coverageLabel(row) {
+  if (!row || row.level === 'none') return 'No shifts';
+  if (row.capped_shifts === 0) {
+    return `${row.filled} booked · no capacity set`;
+  }
+  return `${row.filled} filled · ${row.open} open of ${row.capacity}`;
+}
+
+function weekdayShort(dateIso) {
+  const d = new Date(`${dateIso}T12:00:00`);
+  return d.toLocaleDateString('en-GB', { weekday: 'short' });
+}
+
+function renderCoverageDayCell(day) {
+  const level = day.level || 'none';
+  return `<th scope="col" class="coverage-heat-cell is-${escapeHtml(level)}">
+    <span class="coverage-heat-day">${escapeHtml(weekdayShort(day.date))}</span>
+    <span class="coverage-heat-level">${escapeHtml(day.level_label || 'Coverage')}</span>
+    <span class="coverage-heat-counts">${escapeHtml(coverageLabel(day))}</span>
+  </th>`;
+}
+
+function renderCoverageRoleRow(role) {
+  return `<tr class="coverage-role-row is-${escapeHtml(role.level || 'none')}">
+    <th scope="row">${escapeHtml(role.title)}</th>
+    <td>${escapeHtml(role.level_label || '')}</td>
+    <td>${escapeHtml(coverageLabel(role))}</td>
+    <td>${Number(role.shift_count) || 0}</td>
+  </tr>`;
+}
+
+function renderCoverage(coverage) {
+  if (!coverage) return '';
+  const days = coverage.days || [];
+  const roles = coverage.roles || [];
+  const week = coverage.week || {};
+  const roleBody = roles.length
+    ? roles.map(renderCoverageRoleRow).join('')
+    : '<tr><td colspan="4">No shifts this week.</td></tr>';
+  return `
+    <section class="coverage-heat no-print" aria-labelledby="coverageHeatHeading">
+      <header class="coverage-heat-header">
+        <h2 id="coverageHeatHeading">Coverage this week</h2>
+        <p>
+          Open places against filled bookings from the rota.
+          ${escapeHtml(week.level_label || '')}: ${escapeHtml(coverageLabel(week))}.
+        </p>
+      </header>
+      <table class="coverage-heat-table">
+        <caption class="visually-hidden">Fill level for each day of the week</caption>
+        <thead>
+          <tr>${days.map(renderCoverageDayCell).join('')}</tr>
+        </thead>
+      </table>
+      <h3 class="coverage-roles-heading">By shift title</h3>
+      <p class="coverage-roles-lede">Shift titles are the roles on the rota. Sorted with the most open places first.</p>
+      <table class="coverage-roles-table">
+        <caption class="visually-hidden">Open slots by shift title</caption>
+        <thead>
+          <tr>
+            <th scope="col">Shift</th>
+            <th scope="col">Status</th>
+            <th scope="col">Places</th>
+            <th scope="col">Shifts</th>
+          </tr>
+        </thead>
+        <tbody>${roleBody}</tbody>
+      </table>
+    </section>
+  `;
+}
+
+function renderDay(day, dayCoverage) {
   const shifts = day.opportunities || [];
   const body = shifts.length
     ? shifts.map(renderShift).join('')
     : '<p>No shifts this day.</p>';
+  const coverNote = dayCoverage
+    ? `<p class="week-sheet-day-coverage">${escapeHtml(dayCoverage.level_label)} — ${escapeHtml(
+        coverageLabel(dayCoverage)
+      )}</p>`
+    : '';
   return `
     <section class="week-sheet-day">
       <h2>${escapeHtml(formatDayHeading(day.date))}</h2>
+      ${coverNote}
       ${body}
     </section>
   `;
@@ -152,12 +366,19 @@ async function loadSheet() {
     }
     const sheet = await res.json();
     const total = sheet.opportunities?.length || 0;
+    const coverageByDate = new Map(
+      (sheet.coverage?.days || []).map((d) => [d.date, d])
+    );
     contentEl.innerHTML = `
       <h2 class="no-print">Week of ${escapeHtml(sheet.week_start)} – ${escapeHtml(
         sheet.week_end
       )} (${total} shift${total === 1 ? '' : 's'})</h2>
-      ${(sheet.days || []).map(renderDay).join('')}
+      ${renderCoverage(sheet.coverage)}
+      ${(sheet.days || [])
+        .map((day) => renderDay(day, coverageByDate.get(day.date)))
+        .join('')}
     `;
+    await loadUsualAvailabilityPanels();
   } catch (error) {
     console.error('[WeekSheet] load error:', error);
     setMessage('error', 'Network error loading week sheet.');

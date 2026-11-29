@@ -16,7 +16,14 @@ const {
   buildVolunteerSetPasswordInvite,
   buildWeeklyDigest,
   buildPasswordReset,
+  buildMilestoneThankYou,
+  buildBuddyAssigned,
+  buildExpiryReminder,
   buildNoShowFollowUp,
+  buildUsualAvailabilityAsk,
+  buildShelterAnnouncement,
+  buildShelterEventAttendees,
+  buildVolunteerShiftNoteAlert,
 } = require('./emailService');
 
 const APP_BASE = () => String(process.env.APP_URL || 'https://shelterlink.online').replace(/\/$/, '');
@@ -66,11 +73,54 @@ function sampleData(shelterNamePlain) {
       link: `${base}/reset-password.html?token=sample-reset-token`,
       shelterName: shelterNamePlain,
     },
+    milestone: {
+      firstName: 'Alex',
+      kind: 'anniversary_1y',
+      label: 'One year volunteering',
+    },
+    buddy: {
+      buddyFirstName: 'Sam',
+      volunteerName: 'Alex',
+    },
+    expiryReminder: {
+      firstName: 'Alex',
+      itemLabel: 'AccessNI Basic',
+      kind: 'background_check',
+      expiresOn: '2026-12-15',
+      message: '',
+    },
     noShow: {
       volunteerName: 'Alex',
       opportunityTitle: 'Morning kennel walk',
       shiftDate: '2026-11-15T09:00:00.000Z',
       message: 'Hope you are well. Let us know if you would like another shift.',
+    },
+    volunteerShiftNote: {
+      volunteerName: 'Alex',
+      title: 'Morning kennel walk',
+      date: 'Saturday 28 November',
+      body: 'The yard gate latch sticks unless you lift it slightly.',
+    },
+    usualAvailability: {
+      firstName: 'Alex',
+      opportunityTitle: 'Morning kennel walk',
+      whenLabel: 'Sat 28 Nov, 09:00 - 12:00',
+      location: shelterNamePlain ? `${shelterNamePlain} yard` : 'Shelter yard',
+      matchLabel: 'Saturday morning',
+    },
+    shelterAnnouncement: {
+      firstName: 'Alex',
+      title: 'Yard closed Saturday morning',
+      body: 'We are resurfacing the walk yard. Please use the indoor enrichment room for Saturday morning shifts.',
+      postedOn: '2026-11-23',
+      expiresOn: '2026-11-30',
+    },
+    shelterEventAttendees: {
+      firstName: 'Alex',
+      title: 'Spring open day',
+      description: 'Help welcome visitors and show them around the kennels.',
+      eventDate: '2026-12-06',
+      location: 'Main yard gate',
     },
   };
 }
@@ -133,11 +183,67 @@ const CATALOG = [
     },
   },
   {
+    id: 'milestone',
+    label: 'Milestone thank-you',
+    description: 'Staff-sent thank-you for one year or 50 attended shifts.',
+    build(brand, samples) {
+      return buildMilestoneThankYou(samples.milestone, brand);
+    },
+  },
+  {
+    id: 'buddy',
+    label: 'Buddy assignment',
+    description: 'Optional staff-sent notice when a volunteer is asked to buddy someone new.',
+    build(brand, samples) {
+      return buildBuddyAssigned(samples.buddy, brand);
+    },
+  },
+  {
+    id: 'expiry_reminder',
+    label: 'Document expiry reminder',
+    description: 'Optional staff-sent reminder when a check, document, or qualification expires soon.',
+    build(brand, samples) {
+      return buildExpiryReminder(samples.expiryReminder, brand);
+    },
+  },
+  {
+    id: 'volunteer_shift_note',
+    label: 'After-shift note',
+    description: 'Optional alert when a volunteer leaves a short after-shift note and asks to notify staff.',
+    build(brand, samples) {
+      return buildVolunteerShiftNoteAlert(samples.volunteerShiftNote, brand);
+    },
+  },
+  {
     id: 'noshow_followup',
     label: 'No-show follow-up',
     description: 'Staff-triggered email after a missed shift. Never auto-sent.',
     build(brand, samples) {
       return buildNoShowFollowUp(samples.noShow, brand);
+    },
+  },
+  {
+    id: 'usual_availability_ask',
+    label: 'Usual availability ask',
+    description: 'Optional staff email when a short-staffed shift matches a volunteer usual days.',
+    build(brand, samples) {
+      return buildUsualAvailabilityAsk(samples.usualAvailability, brand);
+    },
+  },
+  {
+    id: 'shelter_announcement',
+    label: 'Shelter announcement',
+    description: 'Optional staff email of a dated shelter notice to active volunteers only.',
+    build(brand, samples) {
+      return buildShelterAnnouncement(samples.shelterAnnouncement, brand);
+    },
+  },
+  {
+    id: 'shelter_event_attendees',
+    label: 'Shelter event attendees',
+    description: 'Optional staff email to people signed up for a one-off shelter event.',
+    build(brand, samples) {
+      return buildShelterEventAttendees(samples.shelterEventAttendees, brand);
     },
   },
 ];

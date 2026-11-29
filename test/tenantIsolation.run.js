@@ -162,11 +162,16 @@ async function applySchema(admin) {
   const tenancy = fs.readFileSync(path.join(ROOT, 'database', '033_add_shelters.pg.sql'), 'utf8');
   const selfServe = fs.readFileSync(path.join(ROOT, 'database', '036_self_serve_shelters.pg.sql'), 'utf8');
   const appRoles = fs.readFileSync(path.join(ROOT, 'database', '062_app_roles_no_bypass.pg.sql'), 'utf8');
+  const volunteerShiftNotes = fs.readFileSync(
+    path.join(ROOT, 'database', '068_volunteer_shift_notes.pg.sql'),
+    'utf8'
+  );
   await admin.query(schema);
   const { applySql } = require('../scripts/applySql');
   await applySql(admin, tenancy);
   await applySql(admin, selfServe);
   await applySql(admin, appRoles);
+  await applySql(admin, volunteerShiftNotes);
 }
 
 async function seed(admin) {
@@ -281,6 +286,9 @@ async function seed(admin) {
       VALUES (1, '2099-06-01 10:00:00', 1);
     INSERT INTO shift_notes (id, opportunity_id, author_id, body, shelter_id)
       VALUES (1, 1, 1, 'MarkerA', 1);
+    INSERT INTO volunteer_shift_notes (
+      id, application_id, user_id, opportunity_id, body, shelter_id
+    ) VALUES (1, 1, 2, 1, 'MarkerA', 1);
     INSERT INTO certificates (id, user_id, code, shelter_id)
       VALUES (1, 2, 'MARKERACODE1', 1);
     INSERT INTO volunteer_references (
@@ -330,6 +338,7 @@ async function seed(admin) {
     ['message_threads', 'id'],
     ['messages', 'id'],
     ['shift_notes', 'id'],
+    ['volunteer_shift_notes', 'id'],
     ['certificates', 'id'],
     ['volunteer_references', 'id'],
     ['background_checks', 'id'],
@@ -530,6 +539,8 @@ function cases(feedbackToken) {
     own('GET', '/api/admin/week-sheet'),
     own('GET', '/api/admin/week-sheet.ics'),
     own('GET', '/api/admin/this-week'),
+    own('GET', '/api/admin/milestones'),
+    own('GET', '/api/admin/expiry-dashboard'),
     own('GET', '/api/admin/week-sheet/copy-preview?source_week=2099-06-01&target_week=2099-06-08'),
     own('GET', '/api/admin/stats'),
     own('GET', '/api/admin/stats/leaderboard'),
@@ -553,6 +564,7 @@ function cases(feedbackToken) {
     own('GET', '/api/tags'),
     own('GET', '/api/feedback/admin'),
     own('GET', '/api/feedback/my-past-shifts'),
+    own('GET', '/api/volunteer-shift-notes/mine'),
     own('GET', '/api/group-bookings'),
     own('GET', '/api/animals'),
     own('GET', '/api/animals/me/helped'),
@@ -597,6 +609,17 @@ function cases(feedbackToken) {
     deny('POST', '/api/hours', { opportunityId: 1, date: '2020-01-01', hours: 1 }),
     deny('GET', '/api/admin/volunteers/2'),
     deny('GET', '/api/admin/volunteers/2/reliability'),
+    deny('GET', '/api/admin/volunteers/2/milestones'),
+    deny('POST', '/api/admin/volunteers/2/milestones/anniversary_1y/email', {}),
+    deny('GET', '/api/admin/volunteers/2/staff-notes'),
+    deny('POST', '/api/admin/volunteers/2/staff-notes', { body: 'cross shelter' }),
+    deny('PUT', '/api/admin/volunteers/2/staff-notes/1', { body: 'cross shelter' }),
+    deny('DELETE', '/api/admin/volunteers/2/staff-notes/1'),
+    deny('POST', '/api/admin/expiry-dashboard/remind', {
+      kind: 'document',
+      id: 1,
+      send_email: true,
+    }),
     deny('GET', '/api/admin/volunteers/2/hours-statement?startDate=2026-01-01&endDate=2026-12-31'),
     deny('PUT', '/api/admin/volunteers/2/approval', { approved: false }),
     deny('PUT', '/api/admin/volunteers/2/foster-approval', { foster_approved: false }),
@@ -607,8 +630,12 @@ function cases(feedbackToken) {
     deny('GET', '/api/admin/volunteers/2/custom-fields'),
     deny('GET', '/api/admin/volunteers/2/waivers'),
     deny('GET', '/api/admin/volunteers/2/documents'),
+    deny('GET', '/api/admin/volunteers/2/shift-notes'),
+    deny('GET', '/api/admin/opportunities/1/volunteer-notes'),
     deny('GET', '/api/admin/gdpr/volunteers/2/export'),
     deny('POST', '/api/admin/gdpr/volunteers/2/erase', { confirmation: 'DELETE' }),
+    // SL-DAY-09: staff cannot pull another shelter's volunteer via admin GDPR export
+    // (covered above). Self-export is exercised after volunteer login below.
     // SL-DAY-03: merge must not touch another shelter's volunteers.
     deny('POST', '/api/admin/volunteers/merge/preview', {
       keep_user_id: 2,
@@ -790,6 +817,49 @@ async function main() {
     const cookie = sessionCookie(login.setCookie);
     if (!cookie) throw new Error('Login did not set a session cookie');
     if (leaks(login.text)) throw new Error(`Login response leaked ${leaks(login.text)}`);
+
+    // SL-DAY-09: shelter B volunteer self-export is 200 and never includes shelter A markers.
+    const volLogin = await request(port, 'POST', '/api/auth/login', {
+      json: { email: 'b.volunteer@example.test', password: 'Password1' },
+    });
+    if (volLogin.status !== 200) {
+      throw new Error(`Shelter B volunteer login failed ${volLogin.status}: ${volLogin.text}`);
+    }
+    const volCookie = sessionCookie(volLogin.setCookie);
+    if (!volCookie) throw new Error('Volunteer login did not set a session cookie');
+    for (const exportPath of ['/api/volunteer/data-export', '/api/volunteer/data-export?format=zip']) {
+      const selfExport = await request(port, 'GET', exportPath, { cookie: volCookie });
+      if (selfExport.status !== 200 || leaks(selfExport.text)) {
+        throw new Error(
+          `self-export ${exportPath} -> ${selfExport.status} ${
+            leaks(selfExport.text) ? `leaked ${leaks(selfExport.text)}` : selfExport.text.slice(0, 180)
+          }`
+        );
+      }
+      if (exportPath.includes('format=zip')) {
+        // request() decodes as utf8; store-method ZIP still starts with ASCII "PK".
+        const asBuf = Buffer.from(selfExport.text, 'latin1');
+        if (asBuf.length < 4 || asBuf.readUInt32LE(0) !== 0x04034b50) {
+          throw new Error(`self-export ZIP missing local header for ${exportPath}`);
+        }
+        if (asBuf.includes(Buffer.from('MarkerA')) || asBuf.includes(Buffer.from('a.volunteer@example.test'))) {
+          throw new Error('self-export ZIP leaked shelter A data');
+        }
+      } else {
+        const payload = JSON.parse(selfExport.text);
+        if (Number(payload.user?.user_id) !== 4) {
+          throw new Error(`self-export returned wrong user ${selfExport.text.slice(0, 180)}`);
+        }
+        if (JSON.stringify(payload).includes('MarkerA') || JSON.stringify(payload).includes('a.volunteer@example.test')) {
+          throw new Error('self-export leaked shelter A data');
+        }
+      }
+    }
+    // Cross-tenant: shelter B admin still cannot export shelter A volunteer (also in cases()).
+    const crossGdpr = await request(port, 'GET', '/api/admin/gdpr/volunteers/2/export', { cookie });
+    if (![403, 404].includes(crossGdpr.status) || leaks(crossGdpr.text)) {
+      throw new Error(`cross-tenant GDPR export -> ${crossGdpr.status} ${crossGdpr.text.slice(0, 180)}`);
+    }
 
     const beforeCounts = await countsForShelter(admin);
     const beforeRow = await snapshot(admin);

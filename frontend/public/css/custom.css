@@ -1446,12 +1446,14 @@ small,
   border: 1px solid var(--border);
 }
 
+.sidebar-nav-label,
 .sidebar-nav h3 {
   font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
   margin: 0.5rem 0.55rem 0.5rem;
+  font-weight: 700;
 }
 
 .sidebar-nav a {
@@ -2169,6 +2171,15 @@ small,
 /* --------------------------------------------------------------------------
    Redesign: public shift list, page ledes, volunteer panels (SL-NEXT-03)
    -------------------------------------------------------------------------- */
+.install-card-title {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+}
+
 .page-lede {
   margin: 0 0 var(--section-gap);
   padding-bottom: 1.25rem;
@@ -3124,4 +3135,676 @@ body.staff-app .dashboard-main > section {
 .shift-row.is-closed-day h2,
 .opportunity-card.is-closed-day h3 {
   color: var(--text-secondary);
+}
+
+/* SL-DAY-07: week coverage heat strip (ruled table, not a card grid) */
+.coverage-heat {
+  margin: 0 0 var(--section-gap);
+  padding: 0 0 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.coverage-heat-header {
+  max-width: var(--measure);
+  margin-bottom: 1rem;
+}
+
+.coverage-heat-header h2 {
+  margin: 0 0 0.25rem;
+}
+
+.coverage-heat-header p {
+  margin: 0;
+  color: var(--text-secondary);
+  max-width: var(--measure);
+}
+
+.coverage-heat-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0 0 1.5rem;
+}
+
+.coverage-heat-table th {
+  vertical-align: top;
+  text-align: left;
+  font-weight: 600;
+  padding: 0.65rem 0.5rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.coverage-heat-day {
+  display: block;
+  font-size: var(--text-sm);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.coverage-heat-level {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+}
+
+.coverage-heat-counts {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.coverage-heat-cell.is-full {
+  background: var(--green-tint);
+  border-color: var(--green-tint-border);
+}
+
+.coverage-heat-cell.is-partial {
+  background: var(--green-tint);
+  border-color: var(--border-strong);
+}
+
+.coverage-heat-cell.is-short {
+  background: var(--warning-tint);
+  border-color: var(--warning-border);
+  color: var(--accent-ink);
+}
+
+.coverage-heat-cell.is-empty {
+  background: var(--danger-tint);
+  border-color: var(--danger-border);
+}
+
+.coverage-heat-cell.is-none,
+.coverage-heat-cell.is-uncapped_empty {
+  background: var(--surface);
+}
+
+.coverage-heat-cell.is-uncapped {
+  background: var(--green-tint);
+  border-color: var(--green-tint-border);
+}
+
+.coverage-roles-heading {
+  margin: 0 0 0.25rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.coverage-roles-lede {
+  margin: 0 0 0.75rem;
+  color: var(--text-secondary);
+  max-width: var(--measure);
+  font-size: var(--text-sm);
+}
+
+.coverage-roles-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.coverage-roles-table th,
+.coverage-roles-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.55rem 0.6rem 0.55rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.coverage-roles-table tbody th {
+  font-weight: 600;
+}
+
+.coverage-role-row.is-empty th,
+.coverage-role-row.is-short th {
+  color: var(--accent-text);
+}
+
+.coverage-role-row.is-full th {
+  color: var(--green-hover);
+}
+
+.week-sheet-day-coverage {
+  margin: -0.35rem 0 0.85rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 48rem) {
+  .coverage-heat-table,
+  .coverage-heat-table thead,
+  .coverage-heat-table tr,
+  .coverage-heat-table th {
+    display: block;
+    width: 100%;
+  }
+
+  .coverage-heat-table th {
+    border-bottom-width: 0;
+  }
+
+  .coverage-heat-table th:last-child {
+    border-bottom-width: 1px;
+  }
+}
+
+/* SL-DAY-14: usual days matrix + week-sheet match list (ruled, not cards) */
+.usual-availability-table {
+  width: 100%;
+  max-width: 36rem;
+  border-collapse: collapse;
+  margin: 0.5rem 0 0;
+}
+
+.usual-availability-table th,
+.usual-availability-table td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.65rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.usual-availability-table thead th {
+  font-weight: 600;
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.usual-availability-table tbody th {
+  font-weight: 500;
+}
+
+.usual-availability-table input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.usual-availability-panel {
+  margin: 1rem 0 0;
+  padding: 0.85rem 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.usual-availability-heading {
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+}
+
+.usual-availability-lede,
+.usual-availability-loading,
+.usual-availability-empty {
+  margin: 0 0 0.65rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  max-width: var(--measure);
+}
+
+.usual-availability-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.usual-availability-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.usual-availability-row:last-child {
+  border-bottom: 0;
+}
+
+.usual-availability-email {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* SL-DAY-17: shelter announcements — ruled lists, not card grids */
+.shelter-announcements {
+  margin: 0 0 var(--section-gap);
+  max-width: var(--measure);
+}
+
+.shelter-announcements h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.announcement-home-list,
+.announcement-ruled-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.announcement-home-list > li,
+.announcement-ruled-list > li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.announcement-home-list > li:last-child,
+.announcement-ruled-list > li:last-child {
+  border-bottom: 0;
+}
+
+.announcement-home-list strong,
+.announcement-ruled-main strong {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.announcement-home-list p,
+.announcement-ruled-main p {
+  margin: 0 0 0.35rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.announcement-meta {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.announcement-compose {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.announcement-compose h2,
+.announcement-list-header h2 {
+  margin: 0 0 0.65rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.announcement-date-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+}
+
+.announcement-date-row label {
+  flex: 1 1 12rem;
+}
+
+.announcement-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.announcement-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.announcement-ruled-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.announcement-ruled-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.announcement-ruled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.announcement-ruled-actions button {
+  margin: 0;
+}
+
+.announcement-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* SL-DAY-18: public supplies wishlist (ruled list, no card grid) */
+.public-wishlist {
+  margin: var(--section-gap) 0 0;
+  padding-top: var(--section-gap);
+  border-top: 1px solid var(--border);
+}
+
+.public-wishlist h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.public-wishlist > p {
+  margin: 0 0 0.75rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.wishlist-updated {
+  margin: 0 0 0.75rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.wishlist-home-list,
+.wishlist-ruled-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.wishlist-home-list > li,
+.wishlist-ruled-list > li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.wishlist-home-list > li:last-child,
+.wishlist-ruled-list > li:last-child {
+  border-bottom: 0;
+}
+
+.wishlist-home-list strong,
+.wishlist-ruled-main strong {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.wishlist-meta,
+.wishlist-note {
+  margin: 0 0 0.35rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.wishlist-meta {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.wishlist-compose {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.wishlist-compose h2,
+.wishlist-list-header h2 {
+  margin: 0 0 0.65rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.wishlist-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+}
+
+.wishlist-field-row label {
+  flex: 1 1 12rem;
+}
+
+.wishlist-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.wishlist-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.wishlist-ruled-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.wishlist-ruled-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.wishlist-ruled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.wishlist-ruled-actions button {
+  margin: 0;
+}
+
+.wishlist-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* SL-DAY-20: one-off shelter events — ruled lists, not card grids */
+.event-compose {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.event-compose h2,
+.event-list-header h2,
+.event-attendee-section h2 {
+  margin: 0 0 0.65rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.event-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+}
+
+.event-field-row label {
+  flex: 1 1 10rem;
+}
+
+.event-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.event-archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.event-ruled-list,
+.event-attendee-ruled {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.event-ruled-list > li,
+.event-attendee-ruled > li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.event-ruled-list > li:last-child,
+.event-attendee-ruled > li:last-child {
+  border-bottom: 0;
+}
+
+.event-ruled-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.event-ruled-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.event-ruled-main strong,
+.event-attendee-ruled strong {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.event-ruled-main p {
+  margin: 0 0 0.35rem;
+  max-width: var(--measure);
+  line-height: 1.55;
+}
+
+.event-meta {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.event-ruled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.event-ruled-actions button {
+  margin: 0;
+}
+
+.event-attendee-section {
+  margin-top: var(--section-gap);
+  padding-top: var(--section-gap);
+  border-top: 1px solid var(--border);
+  max-width: var(--measure);
+}
+
+.event-attendee-ruled > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+}
+
+.event-volunteer-list,
+.event-staff-list {
+  max-width: 48rem;
+}
+
+.event-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Volunteer my-impact (SL-DAY-21): editorial ruled figures, not a card grid */
+.my-impact-figures {
+  margin: 0 0 var(--section-gap);
+  padding: 0;
+  border-top: 2px solid var(--text);
+  max-width: 36rem;
+}
+
+.my-impact-figures > div {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 7.5rem) 1fr;
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.my-impact-figures dt {
+  order: 2;
+  margin: 0;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.my-impact-figures dd {
+  order: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-heading);
+  color: var(--text);
+}
+
+.my-impact-note {
+  margin: 0 0 var(--section-gap);
+  max-width: var(--measure);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.my-impact-links {
+  margin: 0 0 var(--section-gap);
+  max-width: 40rem;
 }

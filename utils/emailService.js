@@ -376,23 +376,36 @@ async function sendSwapClaimedToOriginal(volunteerEmail, opportunityTitle) {
     'Your Shift Was Covered - ShelterLink',
     `
     <p>Hello,</p>
-    <p>Good news — another volunteer has covered <strong>${safeTitle}</strong>.</p>
+    <p>Good news - another volunteer has covered <strong>${safeTitle}</strong>.</p>
     <p>Your application for that shift is now cancelled.</p>
     <p>Thank you,<br/>${brand.signoff}</p>
     `
   );
 }
 
-async function sendSwapClaimedToClaimer(volunteerEmail, opportunityTitle) {
+async function sendSwapClaimedToClaimer(volunteerEmail, opportunityTitle, options = {}) {
   const brand = await brandBits();
   const safeTitle = opportunityTitle || 'the shift';
-  return sendEmail(
-    volunteerEmail,
-    'Shift Cover Confirmed - ShelterLink',
-    `
+  const confirmed = options.confirmed !== false;
+  if (confirmed) {
+    return sendEmail(
+      volunteerEmail,
+      'Shift Cover Confirmed - ShelterLink',
+      `
     <p>Hello,</p>
     <p>You have successfully claimed <strong>${safeTitle}</strong>.</p>
-    <p>Your application is accepted — see you at the shelter!</p>
+    <p>Your application is accepted - see you at the shelter!</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+    );
+  }
+  return sendEmail(
+    volunteerEmail,
+    'Shift Cover Pending Review - ShelterLink',
+    `
+    <p>Hello,</p>
+    <p>You offered to cover <strong>${safeTitle}</strong>.</p>
+    <p>Your cover request is pending staff review. We will email you when it is confirmed.</p>
     <p>Thank you,<br/>${brand.signoff}</p>
     `
   );
@@ -773,6 +786,191 @@ async function sendPasswordReset(to, details = {}) {
   return sendEmail(to, parts.subject, parts.html, parts.text);
 }
 
+/**
+ * Short staff-triggered thank-you for anniversary or 50 attended shifts (SL-DAY-06).
+ * No scores, no public display wording.
+ */
+function buildMilestoneThankYou(details = {}, brand) {
+  const name = escapeHtml(details.firstName || 'there');
+  const shelter = brand.name ? ` at ${brand.name}` : '';
+  const kind = String(details.kind || '');
+  let reason;
+  if (kind === 'shifts_50') {
+    reason = 'reaching 50 attended shifts';
+  } else {
+    reason = 'completing one year of volunteering';
+  }
+  return withText(
+    `Thank you - ShelterLink`,
+    `
+    <p>Hi ${name},</p>
+    <p>Thank you for ${reason}${shelter}. Your time with the animals and the team makes a real difference.</p>
+    <p>We are glad you are part of ShelterLink.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendMilestoneThankYou(volunteerEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildMilestoneThankYou(details, brand);
+  return sendEmail(volunteerEmail, parts.subject, parts.html, parts.text);
+}
+
+/**
+ * Staff-triggered notice to a buddy when they are paired with a new volunteer
+ * (SL-DAY-08). Email only; never automatic without an explicit staff click.
+ */
+function buildBuddyAssigned(details = {}, brand) {
+  const buddyName = escapeHtml(details.buddyFirstName || 'there');
+  const volunteerName = escapeHtml(details.volunteerName || 'a new volunteer');
+  const shelter = brand.name ? ` at ${brand.name}` : '';
+  return withText(
+    `You have been asked to buddy a new volunteer - ShelterLink`,
+    `
+    <p>Hi ${buddyName},</p>
+    <p>Staff have asked you to be a buddy for <strong>${volunteerName}</strong>${shelter}.</p>
+    <p>Say hello when you next see them, and help with questions about shifts and settling in. You can see this pairing on your volunteer home page.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendBuddyAssigned(buddyEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildBuddyAssigned(details, brand);
+  return sendEmail(buddyEmail, parts.subject, parts.html, parts.text);
+}
+
+/**
+ * Staff-triggered reminder that a check, document, or qualification is due
+ * to expire (SL-DAY-12). Email only; never automatic without a staff click.
+ */
+function buildExpiryReminder(details = {}, brand) {
+  const name = escapeHtml(details.firstName || 'there');
+  const item = escapeHtml(details.itemLabel || 'an item on your record');
+  const expiresOn = escapeHtml(details.expiresOn || 'soon');
+  const kind = String(details.kind || '');
+  let kindPhrase = 'record';
+  if (kind === 'background_check') kindPhrase = 'background check';
+  else if (kind === 'document') kindPhrase = 'document';
+  else if (kind === 'qualification') kindPhrase = 'qualification or training';
+  const extra = details.message ? String(details.message).trim() : '';
+  const extraHtml = extra
+    ? `<p>${escapeHtml(extra).replace(/\n/g, '<br/>')}</p>`
+    : '';
+  return withText(
+    `Reminder: ${details.itemLabel || 'item'} expires soon - ShelterLink`,
+    `
+    <p>Hi ${name},</p>
+    <p>This is a reminder that your ${escapeHtml(kindPhrase)} <strong>${item}</strong> expires on <strong>${expiresOn}</strong>.</p>
+    <p>Please renew it before then, or speak to shelter staff if you need help.</p>
+    ${extraHtml}
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendExpiryReminder(volunteerEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildExpiryReminder(details, brand);
+  return sendEmail(volunteerEmail, parts.subject, parts.html, parts.text);
+}
+
+/**
+ * Staff-triggered ask when a short-staffed shift matches a volunteer's usual
+ * days (SL-DAY-14). Email only; never automatic without an explicit click.
+ */
+function buildUsualAvailabilityAsk(details = {}, brand) {
+  const name = escapeHtml(details.firstName || 'there');
+  const title = escapeHtml(details.opportunityTitle || 'a volunteer shift');
+  const when = details.whenLabel ? escapeHtml(details.whenLabel) : '';
+  const location = details.location ? escapeHtml(details.location) : '';
+  const match = details.matchLabel ? escapeHtml(details.matchLabel) : '';
+  return withText(
+    `Can you help with ${details.opportunityTitle || 'a short-staffed shift'}? - ShelterLink`,
+    `
+    <p>Hi ${name},</p>
+    <p>We are short-staffed for <strong>${title}</strong>${when ? ` on <strong>${when}</strong>` : ''}.</p>
+    ${match ? `<p>Your usual availability includes <strong>${match}</strong>, so we thought of you.</p>` : ''}
+    ${location ? `<p>Location: ${location}</p>` : ''}
+    <p>If you can help, please log in to ShelterLink and apply for the shift.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendUsualAvailabilityAsk(volunteerEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildUsualAvailabilityAsk(details, brand);
+  return sendEmail(volunteerEmail, parts.subject, parts.html, parts.text);
+}
+
+/**
+ * Staff-triggered shelter announcement email (SL-DAY-17).
+ * Sent only on an explicit click to active volunteers. Email only; no SMS.
+ */
+function buildShelterAnnouncement(details = {}, brand) {
+  const name = escapeHtml(details.firstName || 'there');
+  const title = escapeHtml(details.title || 'Shelter notice');
+  const body = escapeHtml(String(details.body || ''))
+    .replace(/\n/g, '<br/>');
+  const posted = details.postedOn ? escapeHtml(String(details.postedOn).slice(0, 10)) : '';
+  const expires = details.expiresOn ? escapeHtml(String(details.expiresOn).slice(0, 10)) : '';
+  return withText(
+    `${details.title || 'Shelter notice'} - ShelterLink`,
+    `
+    <p>Hi ${name},</p>
+    <p>A notice from ${brand.name || 'your shelter'}:</p>
+    <p><strong>${title}</strong></p>
+    <p>${body}</p>
+    ${posted ? `<p>Posted: ${posted}</p>` : ''}
+    ${expires ? `<p>Expires: ${expires}</p>` : ''}
+    <p>You can also read current notices on your ShelterLink home page.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendShelterAnnouncement(volunteerEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildShelterAnnouncement(details, brand);
+  return sendEmail(volunteerEmail, parts.subject, parts.html, parts.text);
+}
+
+/**
+ * Staff-triggered email to people signed up for a one-off shelter event (SL-DAY-20).
+ * Sent only on an explicit click to current attendees. Email only; no SMS.
+ */
+function buildShelterEventAttendees(details = {}, brand) {
+  const name = escapeHtml(details.firstName || 'there');
+  const title = escapeHtml(details.title || 'Shelter event');
+  const description = escapeHtml(String(details.description || '')).replace(/\n/g, '<br/>');
+  const eventDate = details.eventDate
+    ? escapeHtml(String(details.eventDate).slice(0, 10))
+    : '';
+  const location = details.location ? escapeHtml(String(details.location)) : '';
+  return withText(
+    `${details.title || 'Shelter event'} - ShelterLink`,
+    `
+    <p>Hi ${name},</p>
+    <p>A note about an event you signed up for at ${brand.name || 'your shelter'}:</p>
+    <p><strong>${title}</strong></p>
+    <p>${description}</p>
+    ${eventDate ? `<p>Date: ${eventDate}</p>` : ''}
+    ${location ? `<p>Place: ${location}</p>` : ''}
+    <p>You can review or cancel your sign-up on the Events page in ShelterLink.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendShelterEventAttendees(volunteerEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildShelterEventAttendees(details, brand);
+  return sendEmail(volunteerEmail, parts.subject, parts.html, parts.text);
+}
+
 function formatShiftDateForEmail(value) {
   if (!value) return 'the scheduled date';
   const d = value instanceof Date ? value : new Date(value);
@@ -812,6 +1010,33 @@ async function sendNoShowFollowUp(volunteerEmail, details = {}) {
   const brand = await brandBits();
   const parts = buildNoShowFollowUp(details, brand);
   return sendEmail(volunteerEmail, parts.subject, parts.html, parts.text);
+}
+
+/**
+ * Optional staff alert when a volunteer leaves an after-shift note and ticks
+ * notify (SL-DAY-11). Email only; never sent when the note is empty.
+ */
+function buildVolunteerShiftNoteAlert(details = {}, brand) {
+  const volunteerName = escapeHtml(details.volunteerName || 'A volunteer');
+  const title = escapeHtml(details.title || 'a shift');
+  const date = escapeHtml(details.date || 'recently');
+  const body = escapeHtml(details.body || '');
+  return withText(
+    `Volunteer left an after-shift note - ShelterLink`,
+    `
+    <p>Hello,</p>
+    <p><strong>${volunteerName}</strong> left a short note after <strong>${title}</strong> (${date}).</p>
+    <p>${body}</p>
+    <p>You can read volunteer notes on the shift page and the volunteer profile.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendVolunteerShiftNoteAlert(staffEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildVolunteerShiftNoteAlert(details, brand);
+  return sendEmail(staffEmail, parts.subject, parts.html, parts.text);
 }
 
 module.exports = {
@@ -860,6 +1085,20 @@ module.exports = {
   sendVolunteerSetPasswordInvite,
   buildPasswordReset,
   sendPasswordReset,
+  buildMilestoneThankYou,
+  sendMilestoneThankYou,
+  buildBuddyAssigned,
+  sendBuddyAssigned,
+  buildExpiryReminder,
+  sendExpiryReminder,
+  buildUsualAvailabilityAsk,
+  sendUsualAvailabilityAsk,
+  buildShelterAnnouncement,
+  sendShelterAnnouncement,
+  buildShelterEventAttendees,
+  sendShelterEventAttendees,
   buildNoShowFollowUp,
   sendNoShowFollowUp,
+  buildVolunteerShiftNoteAlert,
+  sendVolunteerShiftNoteAlert,
 };
