@@ -120,6 +120,7 @@ const { previewImport, runImport, sendInvites } = require('../controllers/volunt
 const { previewMerge, runMerge } = require('../controllers/volunteerMergeController');
 const { MAX_BYTES: IMPORT_MAX_BYTES } = require('../utils/volunteerCsv');
 const { listEmailPreviews } = require('../controllers/emailPreviewController');
+const { searchStaff } = require('../controllers/staffSearchController');
 
 const router = express.Router();
 router.param('userId', positiveParam('userId'));
@@ -132,6 +133,9 @@ router.use(auditMutations);
 
 const adminOnly = requireRole('admin');
 const staffOrAdmin = requireStaff;
+
+// SL-DAY-26: shelter-scoped staff search across volunteers, shifts, animals, events.
+router.get('/search', isAuthenticated, staffOrAdmin, validateQuery(queries.staffSearch), searchStaff);
 
 router.get('/day-sheet', isAuthenticated, staffOrAdmin, validateQuery(queries.day), getDaySheet);
 router.get('/week-sheet', isAuthenticated, staffOrAdmin, validateQuery(queries.week), getWeekSheet);

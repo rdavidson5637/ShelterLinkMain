@@ -7,6 +7,7 @@ import {
   filterNavForRole,
   isCurrentPath,
 } from './navConfig.js';
+import { mountStaffSearch } from './staffSearch.js';
 
 function linkEl(item, pathname) {
   const a = document.createElement('a');
@@ -143,6 +144,7 @@ async function mount() {
   renderAdminNav(root, role);
   bindMobileToggle(root);
   addRefreshButton();
+  mountStaffSearch(document.querySelector('.site-header .site-nav'), role);
   try {
     const res = await apiRequest('/threads/unread-count', { method: 'GET' });
     if (!res.ok) return;
