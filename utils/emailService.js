@@ -527,25 +527,26 @@ async function sendUrgentCover(volunteerEmail, details = {}) {
 
 async function sendFosterPlacementConfirmation(volunteerEmail, details = {}) {
   const brand = await brandBits();
-  const name = details.volunteerName || 'there';
-  const animalName = details.animalName || 'your foster animal';
-  const startedOn = details.startedOn || 'soon';
+  const name = escapeHtml(details.volunteerName || 'there');
+  const animalNamePlain = String(details.animalName || 'your foster animal');
+  const animalName = escapeHtml(animalNamePlain);
+  const startedOn = escapeHtml(details.startedOn || 'soon');
   const expectedEnd = details.expectedEndOn
-    ? `<p><strong>Expected end:</strong> ${details.expectedEndOn}</p>`
+    ? `<p><strong>Expected end:</strong> ${escapeHtml(details.expectedEndOn)}</p>`
     : '';
   const handling = details.handlingNotes
-    ? `<p><strong>Handling notes:</strong></p><p>${details.handlingNotes}</p>`
+    ? `<p><strong>Handling notes:</strong></p><p>${escapeHtml(details.handlingNotes)}</p>`
     : '<p>Please check ShelterLink for any handling notes for this animal.</p>';
   const emergency = details.emergencyPhone
-    ? `<p><strong>Shelter emergency phone:</strong> ${details.emergencyPhone}</p>`
+    ? `<p><strong>Shelter emergency phone:</strong> ${escapeHtml(details.emergencyPhone)}</p>`
     : '';
 
   return sendEmail(
     volunteerEmail,
-    `Foster placement confirmed: ${animalName} - ShelterLink`,
+    `Foster placement confirmed: ${animalNamePlain} - ShelterLink`,
     `
     <p>Hi ${name},</p>
-    <p>Thank you — your foster placement for <strong>${animalName}</strong> is confirmed.</p>
+    <p>Your foster placement for <strong>${animalName}</strong> is confirmed.</p>
     <p><strong>Start date:</strong> ${startedOn}</p>
     ${expectedEnd}
     ${handling}
@@ -554,6 +555,30 @@ async function sendFosterPlacementConfirmation(volunteerEmail, details = {}) {
     <p>Thank you,<br/>${brand.signoff}</p>
     `
   );
+}
+
+async function sendFosterHomeReviewed(volunteerEmail, details = {}) {
+  const brand = await brandBits();
+  const name = escapeHtml(details.volunteerName || 'there');
+  const approved = details.status === 'approved';
+  const subject = approved
+    ? 'Your foster home offer has been approved - ShelterLink'
+    : 'Update on your foster home offer - ShelterLink';
+  const body = approved
+    ? `
+      <p>Hi ${name},</p>
+      <p>Your offer to foster has been approved by staff${brand.name ? ` at ${brand.name}` : ''}.</p>
+      <p>You can now view matching foster requests and your placements on the Foster page in ShelterLink.</p>
+      <p>Thank you,<br/>${brand.signoff}</p>
+    `
+    : `
+      <p>Hi ${name},</p>
+      <p>Staff${brand.name ? ` at ${brand.name}` : ''} have reviewed your foster home offer and cannot approve it right now.</p>
+      <p>If your home setup changes, you can update your foster home details on the Foster page in ShelterLink.</p>
+      <p>Thank you,<br/>${brand.signoff}</p>
+    `;
+
+  return sendEmail(volunteerEmail, subject, body);
 }
 
 function buildWeeklyDigest(details = {}, brand) {
@@ -1106,6 +1131,7 @@ module.exports = {
   sendGroupBookingDeclined,
   sendUrgentCover,
   sendFosterPlacementConfirmation,
+  sendFosterHomeReviewed,
   buildWeeklyDigest,
   sendWeeklyDigest,
   sendThreadDigest,

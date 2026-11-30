@@ -16,6 +16,7 @@ const TENANT_TABLES = [
   'certificates',
   'custom_field_values',
   'custom_fields',
+  'foster_homes',
   'foster_offers',
   'foster_placements',
   'foster_requests',
