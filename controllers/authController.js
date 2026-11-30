@@ -410,6 +410,43 @@ async function getCurrentUser(req, res) {
   }
 }
 
+/**
+ * Read-only session probe for public pages and the kiosk lock screen.
+ * Always answers 200 with Cache-Control: no-store so unauthenticated visitors
+ * do not trigger 401 console errors on public routes. Protected endpoints
+ * (/api/auth/me, /api/kiosk/status) keep their 401 contracts unchanged.
+ */
+async function getSessionStatus(req, res) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(200).json({ authenticated: false, kiosk: false, user: null });
+    }
+    if (req.session.kioskMode === true) {
+      return res.status(200).json({ authenticated: false, kiosk: true, user: null });
+    }
+    const [rows] = await pool.execute(
+      `SELECT user_id, first_name, last_name, name, email, role, created_at, privacy_notice_version
+       FROM users
+       WHERE user_id = ?
+       LIMIT 1`,
+      [req.session.userId]
+    );
+    const user = rows[0];
+    if (!user) {
+      return res.status(200).json({ authenticated: false, kiosk: false, user: null });
+    }
+    return res.status(200).json({
+      authenticated: true,
+      kiosk: false,
+      user: respondSafeUser(user),
+    });
+  } catch (error) {
+    console.error('[Auth] getSessionStatus error:', error.message);
+    return res.status(200).json({ authenticated: false, kiosk: false, user: null });
+  }
+}
+
 /** Sanctuary memberships for the signed-in person (one login, many shelters). */
 async function listMyMemberships(req, res) {
   try {
@@ -601,6 +638,7 @@ module.exports = {
   logout,
   logoutAll,
   getCurrentUser,
+  getSessionStatus,
   listMyMemberships,
   acknowledgePrivacyNotice,
   forgotPassword,

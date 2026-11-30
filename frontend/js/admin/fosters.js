@@ -180,7 +180,7 @@ async function loadHomes() {
   }
 
   homesList.innerHTML = `
-    <div class="table-wrap">
+    <div class="table-wrapper">
       <table class="foster-table">
         <thead>
           <tr>
@@ -355,7 +355,7 @@ async function loadPlacements() {
   }
 
   placementsList.innerHTML = `
-    <div class="table-wrap">
+    <div class="table-wrapper">
       <table class="foster-table">
         <thead>
           <tr>

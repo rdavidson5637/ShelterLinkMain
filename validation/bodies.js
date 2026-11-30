@@ -239,6 +239,7 @@ const profile = z
     emergency_contact_phone: optStr(40),
     skills: optStr(2000),
     availability: optStr(40),
+    marketing_consent: optFlag,
     home_type: optStr(20),
     has_garden: optFlag,
     garden_secure: optFlag,

@@ -293,7 +293,7 @@ logoutButton?.addEventListener('click', () => logout());
   requireAuth();
   const user = await checkAuth();
   if (!user || !isAdminRole(user.role)) {
-    window.location.href = '/pages/login.html';
+    window.location.href = '/login.html';
     return;
   }
   resetForm();
