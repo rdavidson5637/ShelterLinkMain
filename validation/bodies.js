@@ -980,6 +980,12 @@ const queries = {
       archived: qstr(10),
     })
     .strict(),
+  staffSearch: z
+    .object({
+      q: qstr(100),
+      limit: z.string().regex(/^\d{1,2}$/).optional(),
+    })
+    .strict(),
   fosterHomes: z
     .object({
       status: qstr(20),
