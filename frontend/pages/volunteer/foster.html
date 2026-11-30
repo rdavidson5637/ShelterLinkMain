@@ -32,21 +32,110 @@
     <main id="main" class="container">
       <section>
         <h1>Foster</h1>
-        <p>Matched foster requests and your placements. Complete foster home details on your profile if you want to help.</p>
+        <p class="foster-lead">
+          Offer your home for fostering at this shelter, view matching requests, and track your placements.
+        </p>
         <div id="message" role="status" aria-live="polite"></div>
-        <article id="emergencyBanner" class="status-banner" hidden>
-          <p><strong>Shelter emergency phone:</strong> <span id="emergencyPhone"></span></p>
-        </article>
+        <div id="emergencyBanner" class="foster-emergency" hidden>
+          <strong>Shelter emergency phone:</strong> <span id="emergencyPhone"></span>
+        </div>
       </section>
 
-      <section>
+      <section class="foster-panel" aria-labelledby="fosterHomeHeading">
+        <div class="foster-section-head">
+          <h2 id="fosterHomeHeading">Your foster home</h2>
+          <span id="fosterStatusBadge" class="badge badge--neutral">Not offered</span>
+        </div>
+        <p id="fosterStatusSummary" class="foster-meta">
+          Tell staff about your home, any pets you already have, and the animals you can take. Only you and shelter staff can see this record.
+        </p>
+
+        <form id="fosterHomeForm" class="foster-form">
+          <div class="foster-field-row">
+            <label for="home_type">
+              Home type
+              <select id="home_type" name="home_type" required>
+                <option value="">Choose home type</option>
+                <option value="house">House</option>
+                <option value="flat">Flat</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label for="max_foster_size">
+              Largest animal size
+              <select id="max_foster_size" name="max_foster_size">
+                <option value="">Any size</option>
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
+          </div>
+
+          <fieldset class="foster-fieldset">
+            <legend>Animals you can take</legend>
+            <div class="foster-check-row">
+              <label><input type="checkbox" name="animals_can_take" value="dog" /> Dogs</label>
+              <label><input type="checkbox" name="animals_can_take" value="cat" /> Cats</label>
+              <label><input type="checkbox" name="animals_can_take" value="small_animal" /> Small animals</label>
+              <label><input type="checkbox" name="animals_can_take" value="other" /> Other</label>
+            </div>
+          </fieldset>
+
+          <fieldset class="foster-fieldset">
+            <legend>Other pets in your home</legend>
+            <div class="foster-check-row">
+              <label><input type="checkbox" id="has_other_dogs" name="has_other_dogs" /> Dogs</label>
+              <label><input type="checkbox" id="has_other_cats" name="has_other_cats" /> Cats</label>
+            </div>
+            <label for="other_pets">
+              Other pets or details (optional)
+              <input
+                type="text"
+                id="other_pets"
+                name="other_pets"
+                maxlength="500"
+                placeholder="e.g. indoor rabbits, or temperament of resident pets"
+              />
+            </label>
+          </fieldset>
+
+          <fieldset class="foster-fieldset">
+            <legend>Home details</legend>
+            <div class="foster-check-row">
+              <label><input type="checkbox" id="has_garden" name="has_garden" /> Has a garden</label>
+              <label><input type="checkbox" id="garden_secure" name="garden_secure" /> Garden is secure</label>
+              <label><input type="checkbox" id="has_children_under_16" name="has_children_under_16" /> Children under 16</label>
+              <label><input type="checkbox" id="can_medicate" name="can_medicate" /> Can give medication</label>
+            </div>
+          </fieldset>
+
+          <label for="foster_notes">
+            Notes for staff (optional)
+            <textarea
+              id="foster_notes"
+              name="notes"
+              rows="3"
+              maxlength="2000"
+              placeholder="Availability, experience, or anything else staff should know"
+            ></textarea>
+          </label>
+
+          <div class="foster-form-actions">
+            <button type="submit" id="saveFosterHomeBtn">Offer to foster</button>
+            <button type="button" id="withdrawFosterHomeBtn" class="secondary" hidden>Withdraw offer</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="foster-section">
         <h2>Matching requests</h2>
-        <div id="matchingList">Loading…</div>
+        <div id="matchingList">Loading...</div>
       </section>
 
-      <section>
+      <section class="foster-section">
         <h2>My placements</h2>
-        <div id="placementsList">Loading…</div>
+        <div id="placementsList">Loading...</div>
       </section>
     </main>
 
