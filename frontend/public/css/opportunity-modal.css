@@ -25,8 +25,9 @@
   width: 100%;
   max-width: 600px;
   margin: 0;
-  background: #fff;
-  border: 1px solid var(--border, #e2e6e2);
+  background: var(--surface, #ffffff);
+  color: var(--text, #1f2937);
+  border: 1px solid var(--border, #d5dfdb);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   max-height: min(calc(100vh - 2rem), calc(100dvh - 2rem));
@@ -62,11 +63,11 @@
   font-size: var(--text-md);
   font-weight: 600;
   line-height: 1;
-  background: #f5f5f5;
-  border: 2px solid #e0e0e0;
+  background: var(--page-bg, #f3f6f4);
+  border: 2px solid var(--border-strong, #b9c9c3);
   border-radius: 8px;
   cursor: pointer;
-  color: #333;
+  color: var(--text, #1f2937);
   transition: background 0.2s, border-color 0.2s;
 }
 
@@ -78,8 +79,8 @@
 }
 
 .opportunity-modal-close:hover {
-  background: #eee;
-  border-color: #ccc;
+  background: var(--green-tint, #e7f4f2);
+  border-color: var(--green, #0f766e);
 }
 
 .opportunity-modal-body {
@@ -108,7 +109,7 @@
   font-size: var(--text-md);
   font-weight: 700;
   margin: 1rem 0 0.5rem;
-  color: #333;
+  color: var(--text, #1f2937);
 }
 
 .opportunity-modal-description p,
@@ -120,7 +121,7 @@
 .opportunity-modal-footer {
   padding: 1rem 1.5rem 1.5rem;
   flex-shrink: 0;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--border, #d5dfdb);
 }
 
 .opportunity-modal-actions {

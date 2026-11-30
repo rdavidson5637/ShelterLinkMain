@@ -16,12 +16,13 @@ function ensureVolunteerNavStyles() {
     .nav-more { position: relative; display: flex; align-items: center; }
     button.nav-more-toggle.secondary {
       display: inline-flex; align-items: center; gap: 0.35rem;
-      margin: 0; padding: 0.4rem 0.65rem; width: auto; height: auto;
+      margin: 0; padding: 0.4rem 0.65rem; width: auto; height: auto; min-height: 44px;
       line-height: 1.2; border: 0; border-radius: var(--radius-control);
       background: transparent; box-shadow: none; color: var(--text-secondary);
       font: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer;
       white-space: nowrap;
     }
+    .nav-more-label { display: none; }
     .nav-more-toggle::after {
       content: ''; width: 0.35rem; height: 0.35rem;
       border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
@@ -36,29 +37,30 @@ function ensureVolunteerNavStyles() {
     }
     .nav-more-toggle--current { background: var(--green-tint); color: var(--text); font-weight: 600; }
     .nav-more-panel {
-      display: flex !important; flex-direction: column !important; align-items: stretch;
+      display: flex; flex-direction: column; align-items: stretch;
       flex-wrap: nowrap; position: absolute; right: 0; top: calc(100% + 4px); min-width: 12.5rem;
       margin: 0; padding: 0.25rem 0; list-style: none; background: var(--surface);
       border: 1px solid var(--border); border-radius: var(--radius-control);
       box-shadow: var(--shadow-card); z-index: 30;
     }
+    .nav-more-panel[hidden] { display: none; }
     .site-nav .nav-menu .nav-more-panel li { display: block; width: 100%; margin: 0; padding: 0; }
     .nav-more-link {
-      display: block; margin: 0; padding: 0.55rem 0.85rem;
+      display: flex; align-items: center; min-height: 44px; margin: 0; padding: 0.55rem 0.85rem;
       color: var(--text-secondary); font-weight: 500; text-decoration: none; white-space: nowrap;
     }
     .nav-more-link:hover, .nav-more-link:focus-visible { background: var(--green-tint); color: var(--text); }
     .nav-more-link[aria-current='page'] { background: var(--green); color: var(--on-primary); font-weight: 600; }
     @media (max-width: 600px) {
       .nav-more { display: block; }
-      button.nav-more-toggle.secondary {
-        width: 100%; justify-content: flex-start; min-height: 44px; padding: 0.75rem 0.65rem;
-        pointer-events: none; font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.04em;
-        text-transform: uppercase; color: var(--text-muted); background: transparent;
+      button.nav-more-toggle.secondary { display: none; }
+      .nav-more-label {
+        display: block; padding: 0.65rem 0.65rem 0.25rem;
+        font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.04em;
+        text-transform: uppercase; color: var(--text-muted);
       }
-      .nav-more-toggle::after { display: none; }
       .nav-more-panel, .nav-more-panel[hidden] {
-        display: flex !important; flex-direction: column !important; position: static; min-width: 0; padding: 0;
+        display: flex; flex-direction: column; position: static; min-width: 0; padding: 0;
         border: 0; border-radius: 0; box-shadow: none; background: transparent;
       }
       .nav-more-link { min-height: 44px; padding: 0.75rem 0.65rem 0.75rem 1.15rem; }
@@ -87,11 +89,16 @@ function linkEl(item, pathname) {
   return a;
 }
 
-function closeMore(root) {
+function closeMore(root, { restoreFocus = false } = {}) {
   const toggle = root?.querySelector('.nav-more-toggle');
   const panel = root?.querySelector('.nav-more-panel');
+  const wasOpen = toggle?.getAttribute('aria-expanded') === 'true';
+  const focusInside = Boolean(root && document.activeElement && root.contains(document.activeElement));
   if (toggle) toggle.setAttribute('aria-expanded', 'false');
   if (panel) panel.hidden = true;
+  if (restoreFocus && wasOpen && focusInside && toggle) {
+    toggle.focus();
+  }
 }
 
 function createMoreMenu(items, pathname) {
@@ -110,6 +117,11 @@ function createMoreMenu(items, pathname) {
   if (childCurrent) {
     button.classList.add('nav-more-toggle--current');
   }
+
+  const mobileLabel = document.createElement('span');
+  mobileLabel.className = 'nav-more-label';
+  mobileLabel.setAttribute('aria-hidden', 'true');
+  mobileLabel.textContent = 'More';
 
   const panel = document.createElement('ul');
   panel.id = 'volunteer-nav-more';
@@ -130,7 +142,41 @@ function createMoreMenu(items, pathname) {
     panel.hidden = open;
   });
 
-  wrap.append(button, panel);
+  wrap.addEventListener('keydown', (event) => {
+    const links = Array.from(panel.querySelectorAll('.nav-more-link'));
+    if (!links.length) return;
+    const isOpen = button.getAttribute('aria-expanded') === 'true';
+    const currentIdx = links.indexOf(document.activeElement);
+
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!isOpen && document.activeElement === button) {
+        event.preventDefault();
+        button.setAttribute('aria-expanded', 'true');
+        panel.hidden = false;
+        (event.key === 'ArrowDown' ? links[0] : links[links.length - 1]).focus();
+        return;
+      }
+      if (isOpen && currentIdx >= 0) {
+        event.preventDefault();
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        links[(currentIdx + delta + links.length) % links.length].focus();
+      }
+    } else if (isOpen && currentIdx >= 0 && event.key === 'Home') {
+      event.preventDefault();
+      links[0].focus();
+    } else if (isOpen && currentIdx >= 0 && event.key === 'End') {
+      event.preventDefault();
+      links[links.length - 1].focus();
+    }
+  });
+
+  wrap.addEventListener('focusout', (event) => {
+    if (!wrap.contains(event.relatedTarget)) {
+      closeMore(wrap);
+    }
+  });
+
+  wrap.append(button, mobileLabel, panel);
   return wrap;
 }
 
@@ -139,7 +185,7 @@ function bindMoreChrome(listEl) {
   if (!more || more.dataset.navBound === '1') return;
   more.dataset.navBound = '1';
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeMore(more);
+    if (event.key === 'Escape') closeMore(more, { restoreFocus: true });
   });
   document.addEventListener('click', (event) => {
     if (!more.contains(event.target)) closeMore(more);

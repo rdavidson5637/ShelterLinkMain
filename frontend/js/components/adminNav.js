@@ -20,13 +20,24 @@ function linkEl(item, pathname) {
   return a;
 }
 
-function closeAll(root) {
+function closeAll(root, { restoreFocus = false } = {}) {
+  let focusTarget = null;
+  if (restoreFocus && document.activeElement) {
+    const activeDisclosure = document.activeElement.closest('.nav-disclosure');
+    if (activeDisclosure && root.contains(activeDisclosure)) {
+      const toggle = activeDisclosure.querySelector('.nav-disclosure-toggle');
+      if (toggle && toggle.getAttribute('aria-expanded') === 'true') {
+        focusTarget = toggle;
+      }
+    }
+  }
   root.querySelectorAll('.nav-disclosure-toggle').forEach((btn) => {
     btn.setAttribute('aria-expanded', 'false');
   });
   root.querySelectorAll('.nav-disclosure-panel').forEach((panel) => {
     panel.hidden = true;
   });
+  if (focusTarget) focusTarget.focus();
 }
 
 function createDisclosure(label, items, pathname, panelId) {
@@ -66,7 +77,7 @@ function createDisclosure(label, items, pathname, panelId) {
 
 function bindDisclosureChrome(root) {
   const onKey = (event) => {
-    if (event.key === 'Escape') closeAll(root);
+    if (event.key === 'Escape') closeAll(root, { restoreFocus: true });
   };
   const onPointer = (event) => {
     if (!root.contains(event.target)) closeAll(root);

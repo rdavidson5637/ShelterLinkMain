@@ -6,13 +6,14 @@ Public statement: [`/pages/accessibility.html`](../frontend/pages/accessibility.
 
 ## Covered
 
-- Skip-to-content link as the first focusable control on every page (static markup, reused by `frontend/js/utils/skipLink.js` without injecting a second link). Main landmarks are focusable (`tabindex="-1"`). Kiosk can still receive an injected skip link when none is authored.
+- Skip-to-content link as the first focusable control on every page (static markup, reused by `frontend/js/utils/skipLink.js` without injecting a second link). Main landmarks are focusable (`tabindex="-1"`), and staff pages move skip-link focus straight to `.dashboard-main` past the `#admin-nav` sidebar. Kiosk can still receive an injected skip link when none is authored.
 - Page titles follow `Browse shifts - ShelterLink`.
-- Redesign palette in `frontend/public/css/custom.css`: ink, muted, teal brand, amber accent with dark ink, danger. Status badges use tinted backgrounds plus text labels. Automated contrast checks live in `test/a11yRedesign.test.js`.
+- Redesign palette in `frontend/public/css/custom.css`: ink, muted, teal brand, amber accent with dark ink, danger. Status badges use tinted backgrounds plus text labels. Opportunity modals and messaging threads use surface/text tokens in both light and dark modes. Automated contrast checks live in `test/a11yRedesign.test.js`.
 - Visible keyboard focus: `:focus-visible` ring uses brand teal. Mouse click focus is quiet; keyboard always shows the ring.
 - `prefers-reduced-motion: reduce` disables transitions and animations in `custom.css`.
 - Native `<dialog>` elements expose an accessible name (`aria-labelledby` / `aria-label`). Opportunity and confirm dialogs trap Tab, close on Escape, and return focus to the trigger.
-- Overflow menus and mobile nav close on Escape and restore focus to the toggle. Overflow items are keyboard operable (arrows, Home, End).
+- Overflow menus, public/volunteer/admin mobile nav, volunteer "More" menu, and admin sidebar disclosures close on Escape and restore focus to the toggle. Overflow and volunteer "More" items are keyboard operable (arrows, Home, End).
+- Interactive controls across phone, tablet, and desktop (header/nav links, footer links, sidebar items, refresh/close/small/sort buttons, tag chips, `<summary>` toggles, checkbox/radio labels, and staff search) meet a 44px minimum tap target.
 - Feedback rating is a radiogroup of real radio inputs, styled as stars.
 - Tag chips are `aria-pressed` buttons with a visible focus ring.
 - Volunteer, public, and staff forms use real labels (`for` / wrapping `<label>`). Failed submits show a focusable error summary and per-field messages linked with `aria-describedby`.

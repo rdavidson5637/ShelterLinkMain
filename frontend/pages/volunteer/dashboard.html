@@ -141,7 +141,7 @@
           <article class="stat-card" id="communityServiceCard" hidden>
             <strong>Community service progress</strong>
             <p id="communityServiceDetails">Loading…</p>
-            <progress id="communityServiceProgress" max="100" value="0"></progress>
+            <progress id="communityServiceProgress" max="100" value="0" aria-label="Community service hours progress"></progress>
           </article>
 
           <article class="stat-card">
@@ -158,7 +158,7 @@
           <article class="stat-card">
             <strong>Share my impact</strong>
             <p>Download a branded summary of your volunteering.</p>
-            <canvas id="impactCanvas" width="800" height="420" style="max-width:100%;border:1px solid var(--border);"></canvas>
+            <canvas id="impactCanvas" width="800" height="420" role="img" aria-label="Volunteer impact summary graphic" style="max-width:100%;border:1px solid var(--border);">Your volunteering impact summary graphic</canvas>
             <p style="margin-top:0.75rem;">
               <button type="button" id="downloadImpactButton" class="secondary">Download image</button>
             </p>

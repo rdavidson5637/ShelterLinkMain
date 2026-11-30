@@ -18,10 +18,11 @@
 
 .threads-list-panel,
 .threads-detail-panel {
-  border: 1px solid var(--border-color, #ddd);
+  border: 1px solid var(--border, #d5dfdb);
   border-radius: 8px;
   padding: 0.75rem;
-  background: var(--card-background-color, #fff);
+  background: var(--surface, #ffffff);
+  color: var(--text, #1f2937);
   min-width: 0;
   overflow-x: auto;
 }
@@ -43,19 +44,21 @@
   text-align: left;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 0.15rem;
+  min-height: 44px;
   padding: 0.65rem 0.75rem;
   margin: 0;
   width: 100%;
   border: 1px solid transparent;
   background: transparent;
-  color: inherit;
+  color: var(--text, #1f2937);
 }
 
 .thread-list-item.is-active,
 .thread-list-item:hover {
-  border-color: var(--primary, #0172ad);
-  background: rgba(1, 114, 173, 0.06);
+  border-color: var(--green, #0f766e);
+  background: var(--green-tint, #e7f4f2);
 }
 
 .thread-list-title {
@@ -111,8 +114,9 @@
 .message-bubble {
   padding: 0.65rem 0.85rem;
   border-radius: 8px;
-  border: 1px solid var(--border-color, #e2e2e2);
-  background: #fafafa;
+  border: 1px solid var(--border, #d5dfdb);
+  background: var(--page-bg, #f3f6f4);
+  color: var(--text, #1f2937);
 }
 
 .message-bubble.is-deleted {
@@ -137,7 +141,8 @@
 
 .message-delete {
   margin-top: 0.5rem;
-  padding: 0.25rem 0.6rem;
+  min-height: 44px;
+  padding: 0.45rem 0.75rem;
   font-size: var(--text-xs);
 }
 
