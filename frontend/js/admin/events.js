@@ -203,6 +203,25 @@ async function onListClick(event) {
   }
 }
 
+async function openLinkedEvent() {
+  const raw = new URLSearchParams(window.location.search).get('event');
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) return;
+  let row = listEl?.querySelector(`li[data-id="${id}"]`);
+  if (!row && showAllEl && !showAllEl.checked) {
+    showAllEl.checked = true;
+    await loadList();
+    row = listEl?.querySelector(`li[data-id="${id}"]`);
+  }
+  if (!row) {
+    setMessage('That event was not found.', 'error');
+    return;
+  }
+  await loadAttendees(id);
+  const selectedRow = listEl?.querySelector(`li[data-id="${id}"]`);
+  selectedRow?.scrollIntoView({ block: 'nearest' });
+}
+
 async function init() {
   const user = await requireAuth();
   if (!user) return;
@@ -231,6 +250,7 @@ async function init() {
 
   try {
     await loadList();
+    await openLinkedEvent();
   } catch (error) {
     console.error('[Events] load error:', error);
     setMessage(error.message || 'Could not load events', 'error');

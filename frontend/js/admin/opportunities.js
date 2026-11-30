@@ -757,6 +757,26 @@ async function loadTags() {
   }
 }
 
+async function openLinkedOpportunity() {
+  const raw = new URLSearchParams(window.location.search).get('opportunity');
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) return;
+  let match = opportunities.find((o) => Number(o.id ?? o.opportunity_id) === id);
+  if (!match) {
+    try {
+      const res = await apiRequest(`/opportunities/${id}`, { method: 'GET' });
+      if (res.ok) match = await res.json();
+    } catch (_) {
+      match = null;
+    }
+  }
+  if (!match) {
+    setMessage('error', 'That shift was not found.');
+    return;
+  }
+  populateEditForm(match);
+}
+
 async function init() {
   await requireAuth();
   await enforceAdminAccess();
@@ -765,6 +785,7 @@ async function init() {
   await loadQualifications();
   await loadTags();
   await fetchOpportunities();
+  await openLinkedOpportunity();
 }
 
 document.addEventListener('DOMContentLoaded', init);
