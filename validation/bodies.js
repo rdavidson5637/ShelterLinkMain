@@ -1181,6 +1181,59 @@ const bodies = {
         .optional(),
     })
     .strict(),
+  // SL-DAY-24: recurring weekly shift patterns.
+  shiftPatternCreate: z
+    .object({
+      title: optStr(255),
+      role: optStr(255),
+      description: optStr(4000),
+      requirements: optStr(2000),
+      location: optStr(255),
+      weekday: z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']),
+      start_time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+      end_time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+      places: z
+        .union([z.number().int().min(1).max(500), z.string().regex(/^[1-9]\d{0,2}$/)])
+        .optional(),
+      max_volunteers: z
+        .union([z.number().int().min(1).max(500), z.string().regex(/^[1-9]\d{0,2}$/)])
+        .optional(),
+      start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      end_date: z
+        .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal(''), z.null()])
+        .optional(),
+      cancellation_cutoff_hours: z
+        .union([z.number().int().min(0).max(168), z.string().regex(/^\d{1,3}$/), z.literal(''), z.null()])
+        .optional(),
+      active: optFlag,
+    })
+    .strict(),
+  shiftPatternUpdate: z
+    .object({
+      title: optStr(255),
+      role: optStr(255),
+      description: optStr(4000),
+      requirements: optStr(2000),
+      location: optStr(255),
+      weekday: z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']).optional(),
+      start_time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+      end_time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+      places: z
+        .union([z.number().int().min(1).max(500), z.string().regex(/^[1-9]\d{0,2}$/)])
+        .optional(),
+      max_volunteers: z
+        .union([z.number().int().min(1).max(500), z.string().regex(/^[1-9]\d{0,2}$/)])
+        .optional(),
+      start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      end_date: z
+        .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal(''), z.null()])
+        .optional(),
+      cancellation_cutoff_hours: z
+        .union([z.number().int().min(0).max(168), z.string().regex(/^\d{1,3}$/), z.literal(''), z.null()])
+        .optional(),
+      active: optFlag,
+    })
+    .strict(),
   reorderFields,
   template,
   templateFromForm,

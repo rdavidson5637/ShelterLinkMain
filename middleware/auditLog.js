@@ -112,6 +112,12 @@ function inferFromRequest(req) {
     else if (method === 'POST') action = 'event.create';
     else if (method === 'PUT' || method === 'PATCH') action = 'event.update';
   }
+  else if (resource === 'shift-patterns') {
+    if (segments.includes('archive') && method === 'POST') action = 'shift_pattern.archive';
+    else if (segments.includes('generate') && method === 'POST') action = 'shift_pattern.generate';
+    else if (method === 'POST') action = 'shift_pattern.create';
+    else if (method === 'PUT' || method === 'PATCH') action = 'shift_pattern.update';
+  }
   else if (resource === 'animals') {
     if (segments.includes('photo') && method === 'POST') action = 'animal.photo';
     else if (segments.includes('activity') && method === 'POST') action = 'animal.activity';

@@ -198,6 +198,7 @@ const threadRoutes = require('./routes/threads');
 const vettingRoutes = require('./routes/vetting');
 const pushRoutes = require('./routes/push');
 const templateRoutes = require('./routes/templates');
+const shiftPatternRoutes = require('./routes/shiftPatterns');
 const platformRoutes = require('./routes/platform');
 const { isPlatformOwnerPage } = require('./middleware/platformOwner');
 const {
@@ -242,6 +243,7 @@ app.use('/api/threads', threadRoutes);
 app.use('/api/vetting', vettingRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/opportunity-templates', templateRoutes);
+app.use('/api/shift-patterns', shiftPatternRoutes);
 app.use('/api/platform', platformRoutes);
 app.get('/api/my-shifts.ics', myShiftsIcs);
 app.get('/api/me/ical-feed', isAuthenticated, getMyIcalToken);

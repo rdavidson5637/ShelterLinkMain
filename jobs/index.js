@@ -14,6 +14,7 @@ const { runMessageDigest } = require('./messageDigest');
 const { runBackgroundCheckExpiry } = require('./backgroundCheckExpiry');
 const { runResetTokenCleanup } = require('./resetTokenCleanup');
 const { runWeeklyDigest } = require('./weeklyDigest');
+const { runRecurringShiftPatterns } = require('./recurringShiftPatterns');
 const { forEachShelter } = require('../middleware/shelter');
 
 // Suspended shelters get no reminders, digests or other email and push.
@@ -61,6 +62,10 @@ function registerAllJobs() {
   scheduler.registerJob('dataRetention', '30 3 * * *', () => forEachShelter(() => runDataRetentionJob(), HOUSEKEEPING));
   // Daily: keep a paused-after-inactivity Supabase project awake (app host must be always-on).
   scheduler.registerJob('dbKeepAlive', '0 6 * * *', () => runDbKeepAlive());
+  // Daily: top up recurring weekly shift patterns up to 8 weeks ahead, skipping closures.
+  scheduler.registerJob('recurringShiftPatterns', '10 2 * * *', () =>
+    forEachShelter(() => runRecurringShiftPatterns())
+  );
 }
 
 module.exports = {
