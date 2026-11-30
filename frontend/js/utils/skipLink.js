@@ -12,11 +12,26 @@ function resolveMain(root) {
   );
 }
 
+function resolveSkipTarget(main) {
+  if (!main) return null;
+  if (main.querySelector('#admin-nav')) {
+    const content = main.querySelector('.dashboard-main');
+    if (content) return content;
+  }
+  return main;
+}
+
 function bindSkipFocus(skip, main) {
   if (!skip || !main || skip.dataset.skipBound === '1') return;
   skip.dataset.skipBound = '1';
   skip.addEventListener('click', (event) => {
     event.preventDefault();
+    const target = resolveSkipTarget(main);
+    if (target && target !== main) {
+      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target.focus();
+      return;
+    }
     main.focus();
   });
 }

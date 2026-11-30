@@ -246,3 +246,88 @@ test('native dialogs used on redesigned pages expose a name', () => {
     }
   }
 });
+
+test('SL-A11Y-01: all HTML tables, canvas, progress, and branding/apply controls are labelled', () => {
+  const files = walkHtml(path.join(ROOT, 'frontend'));
+  for (const file of files) {
+    const html = fs.readFileSync(file, 'utf8');
+    const rel = relative(file);
+
+    for (const m of html.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
+      const tbl = m[0];
+      const openTag = tbl.slice(0, tbl.indexOf('>') + 1);
+      assert.ok(
+        /<caption\b/i.test(tbl) || /\baria-label\s*=|\baria-labelledby\s*=/i.test(openTag),
+        `${rel} table missing caption or aria-label`
+      );
+    }
+
+    for (const m of html.matchAll(/<(canvas|progress)\b[^>]*>/gi)) {
+      assert.match(
+        m[0],
+        /\baria-label\s*=|\baria-labelledby\s*=/i,
+        `${rel} ${m[1]} missing accessible name`
+      );
+    }
+
+    // Check every static form control across all HTML pages
+    const controls = [...html.matchAll(/<(input|select|textarea)\b[^>]*>/gi)].map((m) => m[0]);
+    for (const tag of controls) {
+      assert.ok(
+        controlHasAccessibleName(html, tag),
+        `${rel} unlabeled control: ${tag.slice(0, 120)}`
+      );
+    }
+  }
+
+  const brandingHtml = fs.readFileSync(path.join(ROOT, 'frontend/pages/admin/branding.html'), 'utf8');
+  assert.match(brandingHtml, /<label[^>]*for=["']primary_colour_picker["']/i);
+
+  const applyHtml = fs.readFileSync(path.join(ROOT, 'frontend/apply.html'), 'utf8');
+  assert.match(applyHtml, /id=["']regulator["'][^>]*aria-describedby=["']regulatorHint["']/i);
+  assert.match(applyHtml, /id=["']regulatorHint["']/i);
+});
+
+test('SL-A11Y-01: keyboard navigation, focus restoration, and skip-link bypass', () => {
+  const publicNav = fs.readFileSync(path.join(ROOT, 'frontend/js/components/publicNav.js'), 'utf8');
+  assert.match(publicNav, /Escape/);
+  assert.match(publicNav, /toggle\.focus\(\)/);
+
+  const volunteerNav = fs.readFileSync(path.join(ROOT, 'frontend/js/components/volunteerNav.js'), 'utf8');
+  assert.match(volunteerNav, /\.nav-more-panel\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  assert.doesNotMatch(volunteerNav, /\.nav-more-panel\s*\{[^}]*display:\s*flex\s*!important/s);
+  assert.match(volunteerNav, /toggle\.focus\(\)/);
+  assert.match(volunteerNav, /ArrowDown/);
+
+  const adminNav = fs.readFileSync(path.join(ROOT, 'frontend/js/components/adminNav.js'), 'utf8');
+  assert.match(adminNav, /restoreFocus/);
+  assert.match(adminNav, /focusTarget\.focus\(\)/);
+
+  const skipLink = fs.readFileSync(path.join(ROOT, 'frontend/js/utils/skipLink.js'), 'utf8');
+  assert.match(skipLink, /#admin-nav/);
+  assert.match(skipLink, /\.dashboard-main/);
+});
+
+test('SL-A11Y-01: 44px tap targets, non-primary button contrast, and dark-mode modal/thread tokens', () => {
+  const css = fs.readFileSync(CSS, 'utf8');
+  assert.match(css, /\.site-brand\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.site-nav\s+\.nav-link\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.site-nav\s+\.nav-refresh\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.sidebar-nav\s+a\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.button-small\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.tag-chip\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /details\s*>\s*summary\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.site-footer\s+a,\s*footer\.container\s+a\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.staff-search-input\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.hero-media\s*\{[^}]*max-width:\s*100%/s);
+  assert.match(css, /:not\(\.action-list-item\):not\(\.overflow-menu-item\)/);
+
+  const modalCss = fs.readFileSync(path.join(ROOT, 'frontend/public/css/opportunity-modal.css'), 'utf8');
+  assert.doesNotMatch(modalCss, /background:\s*#fff\b/i);
+  assert.match(modalCss, /background:\s*var\(--surface/);
+
+  const threadsCss = fs.readFileSync(path.join(ROOT, 'frontend/public/css/threads.css'), 'utf8');
+  assert.doesNotMatch(threadsCss, /background:\s*#fafafa\b/i);
+  assert.match(threadsCss, /background:\s*var\(--surface/);
+  assert.match(threadsCss, /\.thread-list-item\s*\{[^}]*min-height:\s*44px/s);
+});
