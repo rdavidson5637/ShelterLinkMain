@@ -38,6 +38,7 @@ const TENANT_TABLES = [
   'opportunity_templates',
   'push_subscriptions',
   'qualifications',
+  'recurring_shift_patterns',
   'shelter_announcements',
   'shelter_booking_policy',
   'shelter_closures',

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="manifest" href="/public/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/public/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/public/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="ShelterLink" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Shift patterns - ShelterLink</title>
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
+    <link rel="stylesheet" href="/public/css/custom.css" />
+  </head>
+  <body class="staff-app">
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <nav class="site-nav container" aria-label="Account">
+        <a class="site-brand" href="/pages/admin/dashboard.html">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <strong>ShelterLink</strong>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="admin-nav" aria-label="Toggle navigation">Menu</button>
+        <button id="logoutButton" class="secondary">Logout</button>
+      </nav>
+    </header>
+
+    <main id="main" class="container dashboard-layout">
+      <aside id="admin-nav" class="sidebar-nav"></aside>
+      <div class="dashboard-main">
+        <section class="page-lede page-toolbar">
+          <div>
+            <h1>Shift patterns</h1>
+            <p>
+              Weekly rota rules for regular shifts. ShelterLink generates upcoming shifts up to 8 weeks ahead
+              and skips <a href="/pages/admin/closures.html">shelter closure dates</a>.
+              Editing a pattern only changes unbooked future shifts.
+            </p>
+          </div>
+          <button type="button" id="generateAllButton" class="secondary">Generate next 8 weeks</button>
+        </section>
+
+        <div id="message" role="status" aria-live="polite"></div>
+
+        <section class="form-panel pattern-form-panel" aria-labelledby="patternFormHeading">
+          <h2 id="patternFormHeading">Add a weekly pattern</h2>
+          <p id="patternFormHint" class="pattern-hint">
+            Shifts are published automatically up to 8 weeks ahead. Days listed under Closure dates are skipped.
+          </p>
+          <form id="patternForm" novalidate>
+            <input type="hidden" id="pattern_id" name="pattern_id" />
+            <div class="form-grid">
+              <div class="form-section">
+                <label for="title">
+                  Role
+                  <input
+                    type="text"
+                    id="title"
+                    name="title"
+                    required
+                    maxlength="255"
+                    placeholder="Dog walking"
+                  />
+                </label>
+              </div>
+              <div class="form-section">
+                <label for="location">
+                  Location
+                  <input
+                    type="text"
+                    id="location"
+                    name="location"
+                    maxlength="255"
+                    placeholder="Main kennels"
+                  />
+                </label>
+              </div>
+              <div class="form-section">
+                <label for="weekday">
+                  Day of week
+                  <select id="weekday" name="weekday" required>
+                    <option value="mon">Monday</option>
+                    <option value="tue">Tuesday</option>
+                    <option value="wed">Wednesday</option>
+                    <option value="thu">Thursday</option>
+                    <option value="fri">Friday</option>
+                    <option value="sat">Saturday</option>
+                    <option value="sun">Sunday</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-section">
+                <label for="places">
+                  Places
+                  <input
+                    type="number"
+                    id="places"
+                    name="places"
+                    required
+                    min="1"
+                    max="500"
+                    step="1"
+                    value="4"
+                  />
+                </label>
+              </div>
+              <div class="form-section">
+                <label for="start_time">
+                  Start time
+                  <input type="time" id="start_time" name="start_time" required value="09:00" />
+                </label>
+              </div>
+              <div class="form-section">
+                <label for="end_time">
+                  End time
+                  <input type="time" id="end_time" name="end_time" required value="12:00" />
+                </label>
+              </div>
+              <div class="form-section">
+                <label for="start_date">
+                  Start date
+                  <input type="date" id="start_date" name="start_date" required />
+                </label>
+              </div>
+              <div class="form-section">
+                <label for="end_date">
+                  End date (optional)
+                  <input type="date" id="end_date" name="end_date" />
+                </label>
+                <small>Leave blank to keep generating 8 weeks ahead.</small>
+              </div>
+              <div class="form-section">
+                <label for="cancellation_cutoff_hours">
+                  Cancellation cutoff (hours)
+                  <input
+                    type="number"
+                    id="cancellation_cutoff_hours"
+                    name="cancellation_cutoff_hours"
+                    min="0"
+                    max="168"
+                    step="1"
+                    value="24"
+                  />
+                </label>
+              </div>
+              <div class="form-section pattern-active-field" id="activeField" hidden>
+                <label for="active">
+                  <input type="checkbox" id="active" name="active" checked />
+                  Pattern active
+                </label>
+                <small>Pausing stops new shifts and removes unbooked future shifts. Booked shifts stay as booked.</small>
+              </div>
+              <div class="form-section form-full-width">
+                <label for="description">
+                  Description (optional)
+                  <textarea
+                    id="description"
+                    name="description"
+                    rows="3"
+                    maxlength="4000"
+                    placeholder="What volunteers do on this shift and where to meet"
+                  ></textarea>
+                </label>
+              </div>
+              <div class="form-section form-full-width">
+                <label for="requirements">
+                  Requirements (optional)
+                  <textarea
+                    id="requirements"
+                    name="requirements"
+                    rows="2"
+                    maxlength="2000"
+                    placeholder="Sturdy footwear, induction completed"
+                  ></textarea>
+                </label>
+              </div>
+            </div>
+            <div class="pattern-form-actions">
+              <button type="submit" id="savePatternButton">Save pattern and generate shifts</button>
+              <button type="button" id="cancelEditButton" class="secondary" hidden>Cancel edit</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="pattern-list-section" aria-labelledby="patternsHeading">
+          <div class="pattern-list-header">
+            <h2 id="patternsHeading">Weekly patterns</h2>
+            <label class="pattern-toggle" for="showArchived">
+              <input type="checkbox" id="showArchived" name="show_archived" />
+              Show archived
+            </label>
+          </div>
+          <div class="table-wrapper staff-dense directory-table">
+            <table>
+              <caption>Weekly shift patterns</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Role</th>
+                  <th scope="col">Day and time</th>
+                  <th scope="col">Places</th>
+                  <th scope="col">Dates</th>
+                  <th scope="col">Upcoming</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="patternsBody">
+                <tr><td colspan="7">Loading patterns...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="shiftsSection" class="pattern-shifts-section" hidden aria-labelledby="shiftsHeading">
+          <div class="pattern-list-header">
+            <h2 id="shiftsHeading">Upcoming shifts</h2>
+            <button type="button" id="closeShiftsButton" class="secondary">Close list</button>
+          </div>
+          <p class="pattern-hint">
+            Shifts with volunteer or group bookings stay unchanged when you edit this pattern.
+          </p>
+          <div class="table-wrapper staff-dense directory-table">
+            <table>
+              <caption>Upcoming generated shifts for this pattern</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Time</th>
+                  <th scope="col">Places filled</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">When pattern is edited</th>
+                </tr>
+              </thead>
+              <tbody id="shiftsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="container" data-site-footer></footer>
+
+    <script type="module" src="/js/utils/errorHandler.js"></script>
+    <script type="module" src="/js/utils/sessionManager.js"></script>
+    <script type="module" src="/js/admin/shift-patterns.js"></script>
+    <script type="module" src="/js/utils/footerYear.js"></script>
+    <script type="module" src="/js/components/adminNav.js"></script>
+  </body>
+</html>

@@ -33,7 +33,7 @@ const { TENANT_TABLES, runWithShelter } = require('../utils/shelterContext');
 
 const ROOT = path.join(__dirname, '..');
 const MIGRATION = fs.readFileSync(
-  path.join(ROOT, 'database/075_foster_homes.pg.sql'),
+  path.join(ROOT, 'database/077_foster_homes.pg.sql'),
   'utf8'
 );
 const SCHEMA = fs.readFileSync(path.join(ROOT, 'database/schema.pg.sql'), 'utf8');
@@ -71,7 +71,7 @@ function makeReq(overrides = {}) {
   };
 }
 
-test('migration 075 creates foster_homes with RLS, cross-shelter trigger, and backfill', () => {
+test('migration 077 creates foster_homes with RLS, cross-shelter trigger, and backfill', () => {
   assert.match(MIGRATION, /CREATE TABLE IF NOT EXISTS foster_homes/);
   assert.match(MIGRATION, /UNIQUE \(shelter_id, user_id\)/);
   assert.match(MIGRATION, /animals_can_take_json/);
@@ -83,7 +83,7 @@ test('migration 075 creates foster_homes with RLS, cross-shelter trigger, and ba
   assert.match(MIGRATION, /INSERT INTO foster_homes[\s\S]*FROM volunteer_profiles/);
   assert.match(SCHEMA, /CREATE TABLE foster_homes/);
   assert.match(SCHEMA, /DROP TABLE IF EXISTS[\s\S]*foster_homes/);
-  assert.match(SETUP_DB, /075_foster_homes\.pg\.sql/);
+  assert.match(SETUP_DB, /077_foster_homes\.pg\.sql/);
   assert.ok(TENANT_TABLES.includes('foster_homes'));
 });
 

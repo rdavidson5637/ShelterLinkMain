@@ -125,7 +125,8 @@ async function run() {
     await applySql(pgPool, loadSql('072_shelter_announcements.pg.sql'));
     await applySql(pgPool, loadSql('073_shelter_wishlist.pg.sql'));
     await applySql(pgPool, loadSql('074_shelter_events.pg.sql'));
-    await applySql(pgPool, loadSql('075_foster_homes.pg.sql'));
+    await applySql(pgPool, loadSql('075_recurring_shift_patterns.pg.sql'));
+    await applySql(pgPool, loadSql('077_foster_homes.pg.sql'));
     console.log('  ✓ Shelter tenancy applied.');
 
     console.log('→ Applying shelter application indexes...');
