@@ -26,7 +26,8 @@ function inferFromRequest(req) {
 
   // Prefer more specific nested actions when present.
   let action = `${resource}.${methodVerb}`;
-  if (segments.includes('approval')) action = 'volunteer.approval';
+  if (segments.includes('foster-approval')) action = 'volunteer.foster_approval';
+  else if (segments.includes('approval')) action = 'volunteer.approval';
   else if (segments.includes('approve')) action = 'hours.approve';
   else if (segments.includes('no-show') && segments.includes('contacted')) {
     action = 'application.no_show_contacted';
@@ -123,6 +124,24 @@ function inferFromRequest(req) {
     else if (segments.includes('activity') && method === 'POST') action = 'animal.activity';
     else if (method === 'POST') action = 'animal.create';
     else if (method === 'PUT' || method === 'PATCH') action = 'animal.update';
+  }
+  else if (resource === 'fosters') {
+    if (segments[1] === 'my-home') {
+      action = segments.includes('withdraw') ? 'foster.home.withdraw' : 'foster.home.offer';
+    } else if (segments[1] === 'homes' && segments.includes('review')) {
+      action = 'foster.home.review';
+    } else if (segments[1] === 'placements') {
+      if (segments.includes('end')) action = 'foster.placement.end';
+      else if (segments.includes('check-in')) action = 'foster.placement.checkin';
+      else if (method === 'POST') action = 'foster.placement.create';
+    } else if (segments[1] === 'offers' && segments.includes('confirm')) {
+      action = 'foster.offer.confirm';
+    } else if (segments[1] === 'requests') {
+      if (segments.includes('cancel')) action = 'foster.request.cancel';
+      else if (segments.includes('offers')) action = 'foster.offer.create';
+      else if (method === 'POST') action = 'foster.request.create';
+      else if (method === 'PUT' || method === 'PATCH') action = 'foster.request.update';
+    }
   }
 
   const entityType =

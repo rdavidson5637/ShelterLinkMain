@@ -34,7 +34,7 @@ const { bodies, queries } = require('../validation/bodies');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const MIGRATION = read('database/076_volunteer_feedback_checkins.pg.sql');
+const MIGRATION = read('database/078_volunteer_feedback_checkins.pg.sql');
 const SCHEMA = read('database/schema.pg.sql');
 const SETUP_DB = read('scripts/setup-db.js');
 const SERVER = read('server.js');
@@ -139,7 +139,7 @@ test('checkpoints: 3rd shift, then every 10th', () => {
   assert.ok(!VolunteerCheckin.isCheckpoint(15));
 });
 
-test('migration 076 is additive, tenant isolated, and has no score column', () => {
+test('migration 078 is additive, tenant isolated, and has no score column', () => {
   assert.match(MIGRATION, /CREATE TABLE IF NOT EXISTS volunteer_feedback_checkins/);
   assert.match(MIGRATION, /ENABLE ROW LEVEL SECURITY/);
   assert.match(MIGRATION, /tenant_isolation/);
@@ -149,7 +149,7 @@ test('migration 076 is additive, tenant isolated, and has no score column', () =
   assert.doesNotMatch(MIGRATION, /\b(score|rating|rank)\w*\s+(INTEGER|NUMERIC|SMALLINT)/i);
   assert.match(SCHEMA, /CREATE TABLE volunteer_feedback_checkins/);
   assert.match(SCHEMA, /DROP TABLE IF EXISTS[\s\S]*volunteer_feedback_checkins/);
-  assert.match(SETUP_DB, /076_volunteer_feedback_checkins\.pg\.sql/);
+  assert.match(SETUP_DB, /078_volunteer_feedback_checkins\.pg\.sql/);
   assert.ok(TENANT_TABLES.includes('volunteer_feedback_checkins'));
 });
 

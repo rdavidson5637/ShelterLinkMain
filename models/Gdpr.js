@@ -180,6 +180,19 @@ async function buildVolunteerExport(userId) {
     `SELECT id, request_id, note, status, created_at FROM foster_offers WHERE user_id = ? ORDER BY id`,
     [id]
   );
+  // SL-DAY-25: export the volunteer's own foster home offer without staff review_notes.
+  const [fosterHomes] = await pool.execute(
+    `SELECT id, home_type, has_garden, garden_secure, has_other_dogs, has_other_cats,
+            other_pets, has_children_under_16, can_medicate, max_foster_size,
+            animals_can_take_json, notes, status, reviewed_at, created_at, updated_at
+     FROM foster_homes WHERE user_id = ? ORDER BY id`,
+    [id]
+  );
+  const [fosterPlacements] = await pool.execute(
+    `SELECT id, animal_id, started_on, expected_end_on, ended_on, status, notes
+     FROM foster_placements WHERE user_id = ? ORDER BY id`,
+    [id]
+  );
   const [references] = await pool.execute(
     `SELECT id, referee_name, referee_email, referee_relationship, comments, status
      FROM volunteer_references WHERE user_id = ?`,
@@ -249,6 +262,8 @@ async function buildVolunteerExport(userId) {
     volunteer_shift_notes: volunteerShiftNotes,
     volunteer_feedback_checkins: feedbackCheckins,
     foster_offers: fosterOffers,
+    foster_homes: fosterHomes,
+    foster_placements: fosterPlacements,
     references,
     background_checks: checks,
     guardian_consents: guardianConsents,
@@ -384,6 +399,10 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
       [id]
     );
     await conn.execute('DELETE FROM volunteer_feedback_checkins WHERE user_id = ?', [id]);
+    await conn.execute(
+      `DELETE FROM foster_homes WHERE user_id = ?`,
+      [id]
+    );
     await conn.execute(
       `UPDATE foster_offers SET note = NULL WHERE user_id = ?`,
       [id]

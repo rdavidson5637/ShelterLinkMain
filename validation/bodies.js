@@ -428,11 +428,76 @@ const fosterRequest = z
   });
 
 const fosterOffer = z.object({ note: optStr(2000) }).strict();
+const fosterOfferConfirm = z
+  .object({
+    started_on: optStr(40),
+    expected_end_on: optStr(40),
+    notes: optStr(2000),
+  })
+  .strict();
 const fosterCheckIn = z
   .object({
     note: optStr(2000),
     notes: optStr(2000),
     activity_type: optStr(40),
+  })
+  .strict();
+// SL-DAY-25: per-shelter foster home offer, staff review, and direct placements.
+const fosterHomeOffer = z
+  .object({
+    home_type: z.enum(['house', 'flat', 'other']),
+    has_garden: optFlag,
+    garden_secure: optFlag,
+    has_other_dogs: optFlag,
+    has_other_cats: optFlag,
+    other_pets: optStr(500),
+    has_children_under_16: optFlag,
+    can_medicate: optFlag,
+    max_foster_size: z.enum(['small', 'medium', 'large']).optional().nullable().or(z.literal('')),
+    animals_can_take: z.array(z.enum(['dog', 'cat', 'small_animal', 'other'])).min(1).max(10),
+    notes: optStr(2000),
+  })
+  .strict();
+const fosterHomeReview = z
+  .object({
+    status: z.enum(['approved', 'declined', 'pending']),
+    review_notes: optStr(2000),
+  })
+  .strict();
+const fosterPlacementCreate = z
+  .object({
+    animal_id: idValue,
+    user_id: idValue,
+    started_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    expected_end_on: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .nullable()
+      .or(z.literal('')),
+    ended_on: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .nullable()
+      .or(z.literal('')),
+    status: z.enum(['active', 'ended', 'returned_early']).optional().nullable(),
+    notes: optStr(2000),
+  })
+  .strict();
+const fosterPlacementEnd = z
+  .object({
+    ended_on: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .nullable()
+      .or(z.literal('')),
+    status: z.enum(['ended', 'returned_early']).optional(),
+    notes: optStr(2000),
+    animal_status: z
+      .enum(['available', 'reserved', 'adopted', 'foster', 'medical', 'not_for_rehoming'])
+      .optional(),
   })
   .strict();
 
@@ -915,6 +980,23 @@ const queries = {
       archived: qstr(10),
     })
     .strict(),
+  staffSearch: z
+    .object({
+      q: qstr(100),
+      limit: z.string().regex(/^\d{1,2}$/).optional(),
+    })
+    .strict(),
+  fosterHomes: z
+    .object({
+      status: qstr(20),
+    })
+    .strict(),
+  fosterPlacements: z
+    .object({
+      active: qstr(10),
+      status: qstr(20),
+    })
+    .strict(),
   // SL-DAY-28: staff check-in list; names hidden unless show_names=1.
   volunteerCheckins: z
     .object({
@@ -991,7 +1073,12 @@ const bodies = {
   animalActivity,
   fosterRequest,
   fosterOffer,
+  fosterOfferConfirm,
   fosterCheckIn,
+  fosterHomeOffer,
+  fosterHomeReview,
+  fosterPlacementCreate,
+  fosterPlacementEnd,
   transportRun,
   transportStatus,
   completeLeg,
