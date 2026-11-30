@@ -181,7 +181,7 @@ async function loadModules() {
   requireAuth();
   const user = await checkAuth();
   if (!user) {
-    window.location.href = '/pages/login.html';
+    window.location.href = '/login.html';
     return;
   }
   try {

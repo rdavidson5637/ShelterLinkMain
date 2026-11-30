@@ -85,8 +85,24 @@ export async function redirectIfPendingWaivers() {
   return true;
 }
 
+export async function checkSession() {
+  try {
+    const res = await apiRequest('/auth/session', { method: 'GET' });
+    if (!res.ok) return { authenticated: false, kiosk: false, user: null };
+    const data = await res.json();
+    return {
+      authenticated: Boolean(data?.authenticated),
+      kiosk: Boolean(data?.kiosk),
+      user: data?.user || null,
+    };
+  } catch (_) {
+    return { authenticated: false, kiosk: false, user: null };
+  }
+}
+
 export async function redirectIfAuthenticated() {
-  const user = await checkAuth();
+  const session = await checkSession();
+  const user = session.authenticated ? session.user : null;
   if (!user) return;
   if (user.role === 'admin' || user.role === 'staff') {
     window.location.href = '/pages/admin/dashboard.html';

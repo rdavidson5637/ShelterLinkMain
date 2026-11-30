@@ -62,6 +62,7 @@ router.post(
 router.post('/logout', validateBody(bodies.empty), authController.logout);
 router.post('/logout-all', isAuthenticated, validateBody(bodies.empty), authController.logoutAll);
 router.get('/me', isAuthenticated, authController.getCurrentUser);
+router.get('/session', authController.getSessionStatus);
 
 // Signed-in devices (SL-LATER-33). Own sessions only; ids are opaque handles.
 router.get('/sessions', isAuthenticated, sessionsController.listSessions);
