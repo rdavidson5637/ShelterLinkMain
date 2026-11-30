@@ -2,6 +2,7 @@ const VolunteerProfile = require('../models/VolunteerProfile');
 const VolunteerHours = require('../models/VolunteerHours');
 const CustomField = require('../models/CustomField');
 const Tag = require('../models/Tag');
+const Vetting = require('../models/Vetting');
 const { calculateBadges } = require('../models/Badge');
 const Reliability = require('../models/Reliability');
 const { pool } = require('../config/database');
@@ -106,13 +107,37 @@ async function createProfile(req, res) {
       return res.status(400).json({ error: customCheck.errors.join('; ') });
     }
 
-    const profile = await VolunteerProfile.create(userId, req.body || {});
+    const body = req.body || {};
+    const refName = String(body.referee_name || '').trim();
+    const refEmailRaw = String(body.referee_email || '').trim();
+    const refRel = String(body.referee_relationship || '').trim();
+    const hasRefereeInput = Boolean(refName || refEmailRaw);
+    if (hasRefereeInput) {
+      if (!refName || !refEmailRaw) {
+        return res.status(400).json({
+          error: 'Please enter both your referee name and email address, or leave both blank.',
+        });
+      }
+      if (!Vetting.normalizeRefereeEmail(refEmailRaw)) {
+        return res.status(400).json({ error: 'Please enter a valid referee email address.' });
+      }
+    }
+
+    const profile = await VolunteerProfile.create(userId, body);
     if (Object.keys(customCheck.values).length) {
       await CustomField.upsertValues(userId, customCheck.values);
     }
-    const tagIds = extractTagIds(req.body || {});
+    const tagIds = extractTagIds(body);
     if (tagIds != null) {
       await Tag.setVolunteerTags(userId, tagIds);
+    }
+    if (hasRefereeInput) {
+      await Vetting.nominateReference({
+        userId,
+        refereeName: refName,
+        refereeEmail: refEmailRaw,
+        refereeRelationship: refRel || null,
+      });
     }
     const withCustom = await attachCustomFields(profile, userId);
     return res.status(201).json({
@@ -162,7 +187,10 @@ async function updateProfile(req, res) {
         k !== 'custom_field_values' &&
         k !== 'tag_ids' &&
         k !== 'tagIds' &&
-        k !== 'tags'
+        k !== 'tags' &&
+        k !== 'referee_name' &&
+        k !== 'referee_email' &&
+        k !== 'referee_relationship'
     );
     if (!builtInKeys.length && !hasCustom && !hasTags) {
       return res.status(400).json({ error: 'No profile fields provided' });

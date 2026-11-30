@@ -69,7 +69,11 @@ async function loadPipeline() {
         a.href = `/pages/admin/volunteers.html?user=${encodeURIComponent(v.user_id)}`;
         a.textContent = volunteerName(v);
         li.appendChild(a);
-        li.appendChild(document.createTextNode(` — ${v.email || ''}`));
+        const pendingNote =
+          stage === 'needs_references' && Number(v.references_pending) > 0
+            ? ` (${v.references_pending} referee ready to send)`
+            : '';
+        li.appendChild(document.createTextNode(` - ${v.email || ''}${pendingNote}`));
         ul.appendChild(li);
       });
       section.appendChild(ul);

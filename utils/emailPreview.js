@@ -24,6 +24,7 @@ const {
   buildShelterAnnouncement,
   buildShelterEventAttendees,
   buildVolunteerShiftNoteAlert,
+  buildReferenceRequest,
 } = require('./emailService');
 
 const APP_BASE = () => String(process.env.APP_URL || 'https://shelterlink.online').replace(/\/$/, '');
@@ -121,6 +122,12 @@ function sampleData(shelterNamePlain) {
       description: 'Help welcome visitors and show them around the kennels.',
       eventDate: '2026-12-06',
       location: 'Main yard gate',
+    },
+    referenceRequest: {
+      refereeName: 'Pat Lee',
+      volunteerName: 'Alex',
+      link: `${base}/pages/public/reference.html?token=sample-reference-token`,
+      expiresOn: '2026-12-13',
     },
   };
 }
@@ -244,6 +251,14 @@ const CATALOG = [
     description: 'Optional staff email to people signed up for a one-off shelter event.',
     build(brand, samples) {
       return buildShelterEventAttendees(samples.shelterEventAttendees, brand);
+    },
+  },
+  {
+    id: 'reference_request',
+    label: 'Volunteer reference request',
+    description: 'Sent to a nominated referee only on an explicit staff click. Link expires after 14 days.',
+    build(brand, samples) {
+      return buildReferenceRequest(samples.referenceRequest, brand);
     },
   },
 ];

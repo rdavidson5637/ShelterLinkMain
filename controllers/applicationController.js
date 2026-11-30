@@ -319,7 +319,13 @@ async function getAllApplications(req, res) {
     }
 
     const applications = await Application.findAll(filters);
-    return res.status(200).json(applications);
+    const userIds = applications.map((app) => app.user_id).filter(Boolean);
+    const refsByUser = await Vetting.listReferencesForUsers(userIds, { includeComments: true });
+    const enriched = applications.map((app) => ({
+      ...app,
+      references: refsByUser.get(Number(app.user_id)) || [],
+    }));
+    return res.status(200).json(enriched);
   } catch (error) {
     console.error('[Application] getAllApplications error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });

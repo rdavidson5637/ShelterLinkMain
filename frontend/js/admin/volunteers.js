@@ -405,24 +405,84 @@ async function loadVettingSection(userId) {
       refsEl.replaceChildren();
       if (!refs.length) {
         const empty = document.createElement('p');
-        empty.textContent = 'No references requested yet.';
+        empty.className = 'ref-meta';
+        empty.textContent = 'No referees listed or requested yet.';
         refsEl.appendChild(empty);
       } else {
         const list = document.createElement('ul');
+        list.className = 'ref-list';
         refs.forEach((r) => {
           const item = document.createElement('li');
+          item.className = 'ref-row';
+
+          const header = document.createElement('div');
+          header.className = 'ref-row-header';
           const title = document.createElement('strong');
           title.textContent = r.referee_name || 'Referee';
-          item.appendChild(title);
-          const suitable = r.is_suitable != null ? ` · suitable: ${r.is_suitable ? 'yes' : 'no'}` : '';
-          const detail = document.createElement('span');
-          detail.textContent = ` (${r.referee_email || 'no email'}) - ${r.status}${suitable}`;
+          const status = document.createElement('span');
+          status.className = 'ref-status';
+          if (r.status === 'pending') status.textContent = 'Not yet requested';
+          else if (r.status === 'requested') {
+            status.textContent = r.expires_at
+              ? `Requested (expires ${String(r.expires_at).slice(0, 10)})`
+              : 'Requested';
+          } else if (r.status === 'received') {
+            status.textContent = r.responded_at
+              ? `Received ${String(r.responded_at).slice(0, 10)}`
+              : 'Received';
+          } else if (r.status === 'declined') status.textContent = 'Declined';
+          else if (r.status === 'expired') status.textContent = 'Expired';
+          else status.textContent = String(r.status || 'Unknown');
+          header.append(title, status);
+          item.appendChild(header);
+
+          const metaBits = [r.referee_email || 'no email'];
+          if (r.referee_relationship) metaBits.push(r.referee_relationship);
+          if (r.status === 'received' && r.is_suitable != null) {
+            metaBits.push(`Suitable: ${r.is_suitable ? 'yes' : 'no'}`);
+          }
+          const detail = document.createElement('p');
+          detail.className = 'ref-meta';
+          detail.textContent = metaBits.join(' · ');
           item.appendChild(detail);
+
           if (r.comments) {
-            const note = document.createElement('div');
-            note.textContent = `Comments: ${r.comments}`;
+            const note = document.createElement('p');
+            note.className = 'ref-comments';
+            note.textContent = r.comments;
             item.appendChild(note);
           }
+
+          if (r.status === 'pending' || r.status === 'expired') {
+            const sendBtn = document.createElement('button');
+            sendBtn.type = 'button';
+            sendBtn.className = 'button-small';
+            sendBtn.textContent =
+              r.status === 'expired' ? 'Resend reference request' : 'Send reference request';
+            sendBtn.addEventListener('click', async () => {
+              sendBtn.disabled = true;
+              try {
+                const sendRes = await apiRequest(
+                  `/vetting/volunteers/${userId}/references/${r.id}/send`,
+                  { method: 'POST', body: {} }
+                );
+                const sendBody = await sendRes.json().catch(() => ({}));
+                if (!sendRes.ok) {
+                  setMessage(sendBody.error || 'Failed to send reference request', 'error');
+                  sendBtn.disabled = false;
+                  return;
+                }
+                setMessage('Reference request emailed to referee (link expires in 14 days).', 'success');
+                await loadVettingSection(userId);
+              } catch (error) {
+                console.error('[Admin] send reference error:', error);
+                setMessage('Network error sending reference request', 'error');
+                sendBtn.disabled = false;
+              }
+            });
+            item.appendChild(sendBtn);
+          }
+
           list.appendChild(item);
         });
         refsEl.appendChild(list);

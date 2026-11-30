@@ -120,10 +120,18 @@ async function loadOnboardingChecklist() {
       return;
     }
     const data = await res.json();
+    const pendingRefs = Number(data.references_pending || 0);
+    const receivedRefs = Number(data.references_received || 0);
+    const refLabel =
+      receivedRefs > 0
+        ? `References received (${receivedRefs})`
+        : pendingRefs > 0
+          ? `References (${pendingRefs} listed, awaiting staff request)`
+          : 'References received (0)';
     const items = [
       ['Profile completed', data.profile_complete],
       ['Profile approved', data.profile_approved],
-      [`References received (${data.references_received || 0})`, (data.references_received || 0) > 0],
+      [refLabel, receivedRefs > 0],
       ['Clear background check', data.has_clear_background_check],
       ['Waivers accepted', data.waivers_complete],
     ];

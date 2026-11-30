@@ -261,6 +261,9 @@ const profile = z
     tag_ids: idList.optional(),
     tagIds: idList.optional(),
     tags: idList.optional(),
+    referee_name: optStr(200),
+    referee_email: optStr(254),
+    referee_relationship: optStr(200),
   })
   .strict();
 
@@ -585,6 +588,14 @@ const referenceRequest = z
     referee_email: optStr(254),
     referee_relationship: optStr(200),
     user_id: optId,
+  })
+  .strict();
+
+const referenceNomination = z
+  .object({
+    referee_name: optStr(200),
+    referee_email: optStr(254),
+    referee_relationship: optStr(200),
   })
   .strict();
 
@@ -1083,6 +1094,7 @@ const bodies = {
   threadMessage,
   mute,
   referenceRequest,
+  referenceNomination,
   backgroundCheck,
   publicReference,
   feedback,

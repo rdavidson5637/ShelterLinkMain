@@ -4345,3 +4345,101 @@ body.staff-app .dashboard-main > section {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* --------------------------------------------------------------------------
+   Volunteer references (SL-DAY-27)
+   Ruled lists and one flat bordered panel.
+   -------------------------------------------------------------------------- */
+.ref-shell {
+  max-width: 38rem;
+  margin: 2rem auto;
+}
+
+.ref-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ref-list {
+  list-style: none;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.ref-row {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ref-row-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+
+.ref-status {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ref-meta {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.ref-comments {
+  margin: 0.25rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+.ref-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.ref-summary {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.ref-summary--muted {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.ref-summary--ok {
+  color: var(--green);
+}
+
+.ref-summary--warn {
+  color: var(--warning-text);
+}
+
+.ref-summary--danger {
+  color: var(--danger);
+}
+
+.ref-add-details {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.ref-form {
+  margin-top: 0.75rem;
+}
