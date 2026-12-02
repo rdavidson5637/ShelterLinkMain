@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Pinned vendor assets fetched from the CDN by ensure-vendor.js.
+ * Pinned vendor assets, committed in the repo (SL-FIX-15) and refetched
+ * from the CDN by ensure-vendor.js only if missing or corrupted.
  * Integrity values are SRI sha384 digests of the exact bytes served at
  * the listed URL (verified against jsDelivr on 2026-11-23).
  */

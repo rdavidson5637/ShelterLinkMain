@@ -47,10 +47,11 @@ See `DEPLOY.md` for production setup and `ASSISI-DEMO.md` for the shelter demo s
 
 ## Vendored libraries
 
-Fetched on `npm install` by `scripts/ensure-vendor.js` from jsDelivr, then served
-from `/public` so CSP stays `script-src 'self'`. The install script verifies a
-pinned Subresource Integrity (SRI) sha384 digest before keeping the file. HTML
-tags that load these assets carry the same `integrity` attribute.
+Committed in the repo (SL-FIX-15) and served from `/public` so CSP stays
+`script-src 'self'`. `scripts/ensure-vendor.js` runs on `npm install` and
+only refetches a file from jsDelivr if it is missing or fails its pinned
+Subresource Integrity (SRI) sha384 digest, so a fresh clone works offline.
+HTML tags that load these assets carry the same `integrity` attribute.
 
 | File | Version | Licence | SRI | Source |
 |---|---|---|---|---|
