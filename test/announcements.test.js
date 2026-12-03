@@ -214,12 +214,17 @@ test('create and list active announcements; archive hides from volunteers', asyn
     throw new Error(`Unexpected SQL in create/list test: ${sql.slice(0, 120)}`);
   });
 
+  const today = new Date().toISOString().slice(0, 10);
+  const futureExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+
   await runWithShelter(1, async () => {
     const created = await ShelterAnnouncement.create({
       title: 'Water bowls restocked',
       body: 'Extra bowls are in the laundry cupboard.',
-      postedOn: '2026-11-23',
-      expiresOn: '2026-12-01',
+      postedOn: today,
+      expiresOn: futureExpiry,
       createdBy: 5,
     });
     assert.equal(created.title, 'Water bowls restocked');
