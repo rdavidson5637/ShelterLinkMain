@@ -74,7 +74,7 @@ function runNode(script, args) {
 
 async function assertAppRoles(client) {
   const { rows } = await client.query(
-    `SELECT rolname, rolcanlogin, rolbypass FROM pg_roles
+    `SELECT rolname, rolcanlogin, rolbypassrls FROM pg_roles
       WHERE rolname IN ('shelterlink_app', 'shelterlink_platform')
       ORDER BY rolname`
   );
@@ -85,7 +85,7 @@ async function assertAppRoles(client) {
   );
   for (const row of rows) {
     assert.equal(row.rolcanlogin, false, `${row.rolname} must be NOLOGIN`);
-    assert.equal(row.rolbypass, false, `${row.rolname} must be NOBYPASSRLS`);
+    assert.equal(row.rolbypassrls, false, `${row.rolname} must be NOBYPASSRLS`);
   }
 }
 
