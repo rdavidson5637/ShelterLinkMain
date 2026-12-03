@@ -114,6 +114,14 @@ async function run() {
     await applySql(pgPool, loadSql('057_tenant_hot_path_indexes.pg.sql'));
     await applySql(pgPool, loadSql('058_shelter_closures.pg.sql'));
     await applySql(pgPool, loadSql('061_induction_checklist.pg.sql'));
+    // SL-FIX-14: app/platform roles. config/database.js does
+    // SET LOCAL ROLE shelterlink_app / shelterlink_platform on every query
+    // (and testConnection() does it at boot), so a fresh install must create
+    // them. 062 is already applied by migrate.js; applySql ignores the
+    // duplicate CREATE ROLE (42710), so setup-then-migrate and re-running
+    // db:reset are both safe. Runs after 033 so the platform_unscoped
+    // policies land on the RLS tables, in the same order migrate.js uses.
+    await applySql(pgPool, loadSql('062_app_roles_no_bypass.pg.sql'));
     await applySql(pgPool, loadSql('062_shelter_resources.pg.sql'));
     await applySql(pgPool, loadSql('063_volunteer_milestones.pg.sql'));
     await applySql(pgPool, loadSql('065_volunteer_buddies.pg.sql'));
