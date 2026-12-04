@@ -215,7 +215,28 @@ async function loadOnboardingChecklist() {
       ['Clear background check', data.has_clear_background_check],
       ['Waivers accepted', data.waivers_complete],
     ];
-    el.innerHTML = `<ul>${items.map(([label, ok]) => `<li>${ok ? '\u2713' : '\u25cb'} ${escapeHtml(label)}</li>`).join('')}</ul>`;
+    const pipeline = data.pipeline && Array.isArray(data.pipeline.stages) ? data.pipeline : null;
+    const pipelineHtml = pipeline
+      ? `
+        <div class="onboarding-volunteer-box" data-stage="${escapeHtml(pipeline.stage || '')}">
+          <ol class="onboarding-step-bar" aria-label="Your onboarding progress">
+            ${pipeline.stages
+              .map(
+                (step) =>
+                  `<li class="onboarding-step-pill" data-state="${escapeHtml(step.state || 'upcoming')}"${
+                    step.state === 'current' ? ' aria-current="step"' : ''
+                  }>${escapeHtml(step.label)}</li>`
+              )
+              .join('')}
+          </ol>
+          <p class="onboarding-volunteer-next">
+            <strong>Next step:</strong> ${escapeHtml(pipeline.next_step || '')}
+            <span class="onboarding-volunteer-owner">Owner: ${escapeHtml(pipeline.owner || 'Volunteer')}</span>
+          </p>
+        </div>
+      `
+      : '';
+    el.innerHTML = `${pipelineHtml}<ul>${items.map(([label, ok]) => `<li>${ok ? '\u2713' : '\u25cb'} ${escapeHtml(label)}</li>`).join('')}</ul>`;
   } catch (error) {
     console.error('[Dashboard] onboarding checklist error:', error);
     el.textContent = 'Unable to load onboarding checklist.';

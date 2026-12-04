@@ -4,6 +4,13 @@ const crypto = require('crypto');
 const validator = require('validator');
 const { pool } = require('../config/database');
 const { todayIso, calendarDay } = require('../utils/shelterTime');
+const {
+  VISIBLE_PIPELINE_STAGES,
+  NUDGE_THRESHOLD_DAYS,
+  evaluateApplicantPipeline,
+  buildVisiblePipeline,
+  toVolunteerSafePipeline,
+} = require('../utils/onboardingPipeline');
 
 const CHECK_TYPES = new Set([
   'accessni_basic',
@@ -638,6 +645,36 @@ async function getOnboardingChecklist(userId) {
       (!c.expires_on || String(c.expires_on).slice(0, 10) >= new Date().toISOString().slice(0, 10))
   );
 
+  let pipelineSummary = null;
+  try {
+    const evaluated = await getOnboardingPipelineForUser(userId);
+    if (evaluated) {
+      pipelineSummary = toVolunteerSafePipeline(evaluated);
+    }
+  } catch {
+    pipelineSummary = null;
+  }
+
+  if (!pipelineSummary) {
+    const fallback = evaluateApplicantPipeline({
+      user_id: userId,
+      has_profile: Boolean(profile),
+      approved: Boolean(profile && Number(profile.approved) === 1),
+      pending_waiver_count: pendingWaivers.length,
+      references_pending: pendingRefs.length,
+      references_requested: references.filter((r) => r.status === 'requested').length,
+      references_received: receivedRefs.length,
+      references_declined: references.filter((r) => r.status === 'declined').length,
+      references_expired: references.filter((r) => r.status === 'expired').length,
+      clear_checks: clearChecks.length,
+      pending_checks: checks.filter((c) => c.status === 'pending' || c.status === 'requested').length,
+      flagged_checks: checks.filter((c) => c.status === 'flagged').length,
+      created_at: profile && profile.created_at ? profile.created_at : null,
+      profile_created_at: profile && profile.created_at ? profile.created_at : null,
+    });
+    pipelineSummary = toVolunteerSafePipeline(fallback);
+  }
+
   return {
     profile_complete: Boolean(profile),
     profile_approved: Boolean(profile && Number(profile.approved) === 1),
@@ -653,6 +690,7 @@ async function getOnboardingChecklist(userId) {
       version: w.version,
     })),
     waivers_complete: pendingWaivers.length === 0,
+    pipeline: pipelineSummary,
   };
 }
 
@@ -692,11 +730,17 @@ function classifyOnboardingStage({
 }
 
 /**
- * Staff pipeline: volunteers grouped by onboarding stage.
+ * Query volunteer rows enriched with existing application, reference,
+ * background check, induction checklist, induction/shadow booking, buddy,
+ * training-gate, and audit nudge data (all tenant-scoped via RLS).
  */
-async function getOnboardingPipeline() {
-  const Waiver = require('./Waiver');
-  const today = new Date().toISOString().slice(0, 10);
+async function queryPipelineRows({ today, userId = null } = {}) {
+  const params = [today, today];
+  let userFilter = '';
+  if (userId != null) {
+    userFilter = 'AND u.user_id = ?';
+    params.push(Number(userId));
+  }
 
   const [rows] = await pool.execute(
     `
@@ -705,9 +749,11 @@ async function getOnboardingPipeline() {
         u.email,
         u.first_name,
         u.last_name,
+        u.name,
         u.phone,
         u.created_at,
         vp.profile_id,
+        vp.created_at AS profile_created_at,
         COALESCE(vp.approved, 0) AS approved,
         (
           SELECT COUNT(*)::int
@@ -717,8 +763,20 @@ async function getOnboardingPipeline() {
         (
           SELECT COUNT(*)::int
           FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'requested'
+        ) AS references_requested,
+        (
+          SELECT COUNT(*)::int
+          FROM volunteer_references vr
           WHERE vr.user_id = u.user_id AND vr.status = 'received'
         ) AS references_received,
+        (
+          SELECT COUNT(*)::int
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id
+            AND vr.status = 'received'
+            AND (vr.is_suitable IS NULL OR vr.is_suitable = 1)
+        ) AS references_suitable,
         (
           SELECT COUNT(*)::int
           FROM volunteer_references vr
@@ -726,21 +784,355 @@ async function getOnboardingPipeline() {
         ) AS references_flagged,
         (
           SELECT COUNT(*)::int
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'declined'
+        ) AS references_declined,
+        (
+          SELECT COUNT(*)::int
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'expired'
+        ) AS references_expired,
+        (
+          SELECT MIN(vr.created_at)
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'pending'
+        ) AS reference_pending_since,
+        (
+          SELECT MIN(vr.requested_at)
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'requested'
+        ) AS reference_requested_since,
+        (
+          SELECT vr.referee_name
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'requested'
+          ORDER BY vr.requested_at ASC NULLS LAST, vr.id ASC
+          LIMIT 1
+        ) AS requested_referee_name,
+        (
+          SELECT MAX(vr.responded_at)
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id AND vr.status = 'received' AND vr.is_suitable = 0
+        ) AS reference_flagged_since,
+        (
+          SELECT MAX(vr.responded_at)
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id
+            AND vr.status = 'received'
+            AND (vr.is_suitable IS NULL OR vr.is_suitable = 1)
+        ) AS reference_received_at,
+        (
+          SELECT MAX(COALESCE(vr.responded_at, vr.requested_at, vr.created_at))
+          FROM volunteer_references vr
+          WHERE vr.user_id = u.user_id
+        ) AS latest_reference_at,
+        (
+          SELECT COUNT(*)::int
           FROM background_checks bc
           WHERE bc.user_id = u.user_id
             AND bc.status = 'clear'
             AND (bc.expires_on IS NULL OR bc.expires_on >= ?)
-        ) AS clear_checks
+        ) AS clear_checks,
+        (
+          SELECT COUNT(*)::int
+          FROM background_checks bc
+          WHERE bc.user_id = u.user_id
+            AND bc.status IN ('requested', 'pending')
+        ) AS pending_checks,
+        (
+          SELECT COUNT(*)::int
+          FROM background_checks bc
+          WHERE bc.user_id = u.user_id
+            AND bc.status = 'flagged'
+        ) AS flagged_checks,
+        (
+          SELECT MAX(bc.updated_at)
+          FROM background_checks bc
+          WHERE bc.user_id = u.user_id
+        ) AS latest_check_at,
+        (
+          SELECT COUNT(*)::int
+          FROM induction_checklist_items ici
+          WHERE ici.active = 1
+        ) AS induction_total,
+        (
+          SELECT COUNT(*)::int
+          FROM induction_checklist_progress icp
+          INNER JOIN induction_checklist_items ici ON ici.id = icp.item_id
+          WHERE icp.user_id = u.user_id AND ici.active = 1
+        ) AS induction_done,
+        (
+          SELECT COUNT(*)::int
+          FROM induction_checklist_items ici
+          WHERE ici.active = 1
+            AND LOWER(ici.title) NOT LIKE '%shadow%'
+        ) AS induction_non_shadow_total,
+        (
+          SELECT COUNT(*)::int
+          FROM induction_checklist_progress icp
+          INNER JOIN induction_checklist_items ici ON ici.id = icp.item_id
+          WHERE icp.user_id = u.user_id
+            AND ici.active = 1
+            AND LOWER(ici.title) NOT LIKE '%shadow%'
+        ) AS induction_non_shadow_done,
+        (
+          SELECT COUNT(*)::int
+          FROM induction_checklist_items ici
+          WHERE ici.active = 1
+            AND LOWER(ici.title) LIKE '%shadow%'
+        ) AS shadow_checklist_total,
+        (
+          SELECT COUNT(*)::int
+          FROM induction_checklist_progress icp
+          INNER JOIN induction_checklist_items ici ON ici.id = icp.item_id
+          WHERE icp.user_id = u.user_id
+            AND ici.active = 1
+            AND LOWER(ici.title) LIKE '%shadow%'
+        ) AS shadow_checklist_done,
+        (
+          SELECT ici.title
+          FROM induction_checklist_items ici
+          LEFT JOIN induction_checklist_progress icp
+            ON icp.item_id = ici.id AND icp.user_id = u.user_id
+          WHERE ici.active = 1
+            AND LOWER(ici.title) NOT LIKE '%shadow%'
+            AND icp.id IS NULL
+          ORDER BY ici.sort_order ASC, ici.id ASC
+          LIMIT 1
+        ) AS next_induction_item_title,
+        (
+          SELECT MAX(icp.completed_at)
+          FROM induction_checklist_progress icp
+          INNER JOIN induction_checklist_items ici ON ici.id = icp.item_id
+          WHERE icp.user_id = u.user_id AND ici.active = 1
+        ) AS latest_induction_at,
+        (
+          SELECT MAX(icp.completed_at)
+          FROM induction_checklist_progress icp
+          INNER JOIN induction_checklist_items ici ON ici.id = icp.item_id
+          WHERE icp.user_id = u.user_id
+            AND ici.active = 1
+            AND LOWER(ici.title) NOT LIKE '%shadow%'
+        ) AS latest_non_shadow_induction_at,
+        (
+          SELECT COUNT(*)::int
+          FROM shelter_event_signups ses
+          INNER JOIN shelter_events se ON se.id = ses.event_id
+          WHERE ses.user_id = u.user_id
+            AND ses.cancelled_at IS NULL
+            AND se.archived_at IS NULL
+            AND (
+              LOWER(se.title) LIKE '%induct%'
+              OR LOWER(se.title) LIKE '%orient%'
+              OR LOWER(se.title) LIKE '%tour%'
+            )
+        ) AS induction_event_booked,
+        (
+          SELECT MIN(se.event_date)
+          FROM shelter_event_signups ses
+          INNER JOIN shelter_events se ON se.id = ses.event_id
+          WHERE ses.user_id = u.user_id
+            AND ses.cancelled_at IS NULL
+            AND se.archived_at IS NULL
+            AND (
+              LOWER(se.title) LIKE '%induct%'
+              OR LOWER(se.title) LIKE '%orient%'
+              OR LOWER(se.title) LIKE '%tour%'
+            )
+        ) AS induction_event_date,
+        (
+          SELECT MAX(ses.signed_up_at)
+          FROM shelter_event_signups ses
+          INNER JOIN shelter_events se ON se.id = ses.event_id
+          WHERE ses.user_id = u.user_id
+            AND ses.cancelled_at IS NULL
+            AND se.archived_at IS NULL
+            AND (
+              LOWER(se.title) LIKE '%induct%'
+              OR LOWER(se.title) LIKE '%orient%'
+              OR LOWER(se.title) LIKE '%tour%'
+            )
+        ) AS induction_event_signed_up_at,
+        (
+          SELECT COUNT(*)::int
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('pending', 'accepted', 'approved')
+            AND o.status <> 'cancelled'
+            AND (
+              LOWER(o.title) LIKE '%induct%'
+              OR LOWER(o.title) LIKE '%orient%'
+              OR LOWER(o.title) LIKE '%tour%'
+            )
+        ) AS induction_shift_booked,
+        (
+          SELECT MIN(o.start_date)
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('pending', 'accepted', 'approved')
+            AND o.status <> 'cancelled'
+            AND (
+              LOWER(o.title) LIKE '%induct%'
+              OR LOWER(o.title) LIKE '%orient%'
+              OR LOWER(o.title) LIKE '%tour%'
+            )
+        ) AS induction_shift_date,
+        (
+          SELECT MAX(a.applied_at)
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('pending', 'accepted', 'approved')
+            AND o.status <> 'cancelled'
+            AND (
+              LOWER(o.title) LIKE '%induct%'
+              OR LOWER(o.title) LIKE '%orient%'
+              OR LOWER(o.title) LIKE '%tour%'
+            )
+        ) AS induction_shift_applied_at,
+        (
+          SELECT COUNT(*)::int
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('accepted', 'approved')
+            AND (a.checked_in_at IS NOT NULL OR o.status = 'completed')
+            AND (
+              LOWER(o.title) LIKE '%induct%'
+              OR LOWER(o.title) LIKE '%orient%'
+              OR LOWER(o.title) LIKE '%tour%'
+            )
+        ) AS induction_shift_completed,
+        (
+          SELECT COUNT(*)::int
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('pending', 'accepted', 'approved')
+            AND o.status <> 'cancelled'
+            AND LOWER(o.title) LIKE '%shadow%'
+        ) AS shadow_shift_booked,
+        (
+          SELECT MIN(o.start_date)
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('pending', 'accepted', 'approved')
+            AND o.status <> 'cancelled'
+            AND LOWER(o.title) LIKE '%shadow%'
+        ) AS shadow_shift_date,
+        (
+          SELECT MAX(a.applied_at)
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('pending', 'accepted', 'approved')
+            AND o.status <> 'cancelled'
+            AND LOWER(o.title) LIKE '%shadow%'
+        ) AS shadow_shift_applied_at,
+        (
+          SELECT COUNT(*)::int
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('accepted', 'approved')
+            AND (a.checked_in_at IS NOT NULL OR o.status = 'completed')
+            AND LOWER(o.title) LIKE '%shadow%'
+        ) AS shadow_shift_completed,
+        (
+          SELECT COUNT(*)::int
+          FROM applications a
+          INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = u.user_id
+            AND a.status IN ('accepted', 'approved')
+            AND (a.checked_in_at IS NOT NULL OR o.status = 'completed')
+        ) AS completed_shifts_count,
+        (
+          SELECT COUNT(*)::int
+          FROM volunteer_hours vh
+          WHERE vh.user_id = u.user_id AND vh.approved = 1
+        ) AS approved_hours_count,
+        (
+          SELECT vb.buddy_user_id
+          FROM volunteer_buddies vb
+          WHERE vb.volunteer_user_id = u.user_id
+          LIMIT 1
+        ) AS buddy_user_id,
+        (
+          SELECT COALESCE(
+            NULLIF(TRIM(CONCAT(COALESCE(bu.first_name, ''), ' ', COALESCE(bu.last_name, ''))), ''),
+            bu.name
+          )
+          FROM volunteer_buddies vb
+          INNER JOIN users bu ON bu.user_id = vb.buddy_user_id
+          WHERE vb.volunteer_user_id = u.user_id
+          LIMIT 1
+        ) AS buddy_name,
+        (
+          SELECT vb.assigned_at
+          FROM volunteer_buddies vb
+          WHERE vb.volunteer_user_id = u.user_id
+          LIMIT 1
+        ) AS buddy_assigned_at,
+        (
+          SELECT COUNT(*)::int
+          FROM training_modules tm
+          WHERE tm.active = 1
+        ) AS training_modules_total,
+        (
+          SELECT COUNT(DISTINCT ta.module_id)::int
+          FROM training_attempts ta
+          INNER JOIN training_modules tm ON tm.id = ta.module_id
+          WHERE ta.user_id = u.user_id AND ta.passed = 1 AND tm.active = 1
+        ) AS training_modules_passed,
+        (
+          SELECT MAX(ta.attempted_at)
+          FROM training_attempts ta
+          INNER JOIN training_modules tm ON tm.id = ta.module_id
+          WHERE ta.user_id = u.user_id AND ta.passed = 1 AND tm.active = 1
+        ) AS latest_training_at,
+        (
+          SELECT COUNT(*)::int
+          FROM volunteer_qualifications vq
+          WHERE vq.user_id = u.user_id
+            AND (vq.expires_at IS NULL OR vq.expires_at >= ?)
+        ) AS active_qualifications_count,
+        (
+          SELECT MAX(al.created_at)
+          FROM audit_log al
+          WHERE al.action = 'onboarding.pipeline.nudge'
+            AND al.entity_type = 'volunteer'
+            AND al.entity_id = CAST(u.user_id AS TEXT)
+        ) AS last_nudged_at
       FROM users u
       LEFT JOIN volunteer_profiles vp ON vp.user_id = u.user_id
       WHERE u.role = 'volunteer'
         AND u.anonymised_at IS NULL
+        AND u.archived_at IS NULL
+        ${userFilter}
       ORDER BY u.created_at ASC, u.user_id ASC
     `,
-    [today]
+    params
   );
 
+  return Array.isArray(rows) ? rows : [];
+}
+
+/**
+ * Staff pipeline: volunteers grouped by legacy vetting stage AND the 5 visible
+ * onboarding stages (Applied, Reference, Induction booked, Shadow shift, Ready)
+ * with next step, owner, and >3-day nudge flags.
+ */
+async function getOnboardingPipeline({ now = new Date() } = {}) {
+  const Waiver = require('./Waiver');
+  const today = (now instanceof Date ? now : new Date(now)).toISOString().slice(0, 10);
+
+  const rows = await queryPipelineRows({ today });
+
   const pipeline = Object.fromEntries(PIPELINE_STAGES.map((s) => [s, []]));
+  const enrichedRows = [];
 
   for (const row of rows) {
     const userId = Number(row.user_id);
@@ -755,6 +1147,19 @@ async function getOnboardingPipeline() {
       hasClearCheck: Number(row.clear_checks) > 0,
     });
 
+    const pendingWaiverCount = pendingWaivers.length;
+    const enriched = {
+      ...row,
+      user_id: userId,
+      pending_waiver_count: pendingWaiverCount,
+      induction_event_booked: Number(row.induction_event_booked) > 0,
+      induction_shift_booked: Number(row.induction_shift_booked) > 0,
+      induction_shift_completed: Number(row.induction_shift_completed) > 0,
+      shadow_shift_booked: Number(row.shadow_shift_booked) > 0,
+      shadow_shift_completed: Number(row.shadow_shift_completed) > 0,
+    };
+    enrichedRows.push(enriched);
+
     pipeline[stage].push({
       user_id: userId,
       email: row.email,
@@ -767,10 +1172,12 @@ async function getOnboardingPipeline() {
       references_received: Number(row.references_received) || 0,
       references_flagged: referencesFlagged,
       has_clear_background_check: Number(row.clear_checks) > 0,
-      pending_waiver_count: pendingWaivers.length,
+      pending_waiver_count: pendingWaiverCount,
       stage,
     });
   }
+
+  const visible = buildVisiblePipeline(enrichedRows, { now });
 
   return {
     stages: PIPELINE_STAGES,
@@ -778,7 +1185,38 @@ async function getOnboardingPipeline() {
       PIPELINE_STAGES.map((s) => [s, pipeline[s].length])
     ),
     pipeline,
+    ...visible,
   };
+}
+
+/**
+ * Evaluate the visible onboarding pipeline entry for one volunteer in the
+ * current shelter (RLS-scoped). Returns null when the volunteer does not exist.
+ */
+async function getOnboardingPipelineForUser(userId, { now = new Date() } = {}) {
+  const uid = Number(userId);
+  if (!Number.isInteger(uid) || uid <= 0) return null;
+  const Waiver = require('./Waiver');
+  const today = (now instanceof Date ? now : new Date(now)).toISOString().slice(0, 10);
+
+  const rows = await queryPipelineRows({ today, userId: uid });
+  const row = rows[0];
+  if (!row) return null;
+
+  const pendingWaivers = await Waiver.findPendingForUser(uid);
+  return evaluateApplicantPipeline(
+    {
+      ...row,
+      user_id: uid,
+      pending_waiver_count: pendingWaivers.length,
+      induction_event_booked: Number(row.induction_event_booked) > 0,
+      induction_shift_booked: Number(row.induction_shift_booked) > 0,
+      induction_shift_completed: Number(row.induction_shift_completed) > 0,
+      shadow_shift_booked: Number(row.shadow_shift_booked) > 0,
+      shadow_shift_completed: Number(row.shadow_shift_completed) > 0,
+    },
+    { now }
+  );
 }
 
 module.exports = {
@@ -789,6 +1227,8 @@ module.exports = {
   MAX_REFEREES_PER_VOLUNTEER,
   STAFF_WARN_DAYS,
   PIPELINE_STAGES,
+  VISIBLE_PIPELINE_STAGES,
+  NUDGE_THRESHOLD_DAYS,
   hashToken,
   generateReferenceToken,
   normalizeRefereeEmail,
@@ -820,4 +1260,5 @@ module.exports = {
   getOnboardingChecklist,
   classifyOnboardingStage,
   getOnboardingPipeline,
+  getOnboardingPipelineForUser,
 };

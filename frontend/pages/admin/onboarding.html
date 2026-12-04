@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
-  <body>
+  <body class="staff-app">
     <a class="skip-link" href="#main">Skip to main content</a>
     <header class="site-header">
       <nav class="site-nav container" aria-label="Account">
@@ -30,14 +30,97 @@
 
     <main id="main" class="container dashboard-layout">
       <aside id="admin-nav" class="sidebar-nav"></aside>
+
       <div class="dashboard-main">
-        <section>
-          <h1>Onboarding pipeline</h1>
-          <p>Volunteers grouped by where they are stuck in onboarding. Open a volunteer to continue vetting.</p>
-          <div id="message" role="status" aria-live="polite"></div>
-          <div id="counts" class="form-grid"></div>
+        <header class="today-header">
+          <div>
+            <h1>Onboarding pipeline</h1>
+            <p class="today-date">
+              Every applicant across Applied, Reference, Induction booked, Shadow shift, and Ready, with the next step and owner named. Steps sitting for more than three days are flagged for a nudge.
+            </p>
+          </div>
+          <nav class="today-quick-links" aria-label="Related screens">
+            <a href="/pages/admin/dashboard.html">Today</a>
+            <a href="/pages/admin/volunteers.html">Volunteers</a>
+            <a href="/pages/admin/induction.html">Induction checklist</a>
+            <a href="/pages/admin/review-applications.html">Applications</a>
+          </nav>
+        </header>
+
+        <div id="message" role="status" aria-live="polite"></div>
+
+        <section class="today-glance" id="pipelineGlance" aria-label="Onboarding summary">
+          <div class="today-glance-item">
+            <span class="today-glance-label">In onboarding</span>
+            <span class="today-glance-value" id="glanceInProgress">-</span>
+            <span class="today-glance-note" id="glanceInProgressNote">Loading...</span>
+          </div>
+          <div class="today-glance-item" id="glanceNudgeCell">
+            <span class="today-glance-label">Needs a nudge</span>
+            <span class="today-glance-value" id="glanceNudges">-</span>
+            <span class="today-glance-note" id="glanceNudgesNote">Sitting over 3 days</span>
+          </div>
+          <div class="today-glance-item">
+            <span class="today-glance-label">Waiting on staff</span>
+            <span class="today-glance-value" id="glanceStaff">-</span>
+            <span class="today-glance-note" id="glanceStaffNote">Manager or staff action</span>
+          </div>
+          <div class="today-glance-item">
+            <span class="today-glance-label">Ready</span>
+            <span class="today-glance-value" id="glanceReady">-</span>
+            <span class="today-glance-note" id="glanceReadyNote">Cleared for shifts</span>
+          </div>
         </section>
-        <section id="pipelineSections">Loading…</section>
+
+        <section
+          id="nudgePanel"
+          class="staff-panel onboarding-nudge-panel"
+          aria-labelledby="nudgePanelHeading"
+          hidden
+        >
+          <header class="today-panel-header">
+            <div>
+              <h2 id="nudgePanelHeading">Needs a nudge (sitting more than 3 days)</h2>
+              <p id="nudgePanelSummary">Applicants waiting longer than three days on their current step.</p>
+            </div>
+          </header>
+          <ul id="nudgeList" class="onboarding-list"></ul>
+        </section>
+
+        <section class="staff-panel onboarding-controls-panel" aria-label="Filter pipeline">
+          <div id="stageStrip" class="onboarding-stage-strip" role="group" aria-label="Filter by stage"></div>
+
+          <div class="onboarding-filter-row">
+            <label class="onboarding-filter-field" for="pipelineSearch">
+              <span>Search applicant</span>
+              <input
+                type="search"
+                id="pipelineSearch"
+                placeholder="Name, email, or next step"
+                autocomplete="off"
+              />
+            </label>
+            <label class="onboarding-filter-field onboarding-filter-owner" for="pipelineOwnerFilter">
+              <span>Step owner</span>
+              <select id="pipelineOwnerFilter">
+                <option value="all">All owners</option>
+                <option value="staff">Staff</option>
+                <option value="applicant">Applicant</option>
+                <option value="referee">Referee</option>
+                <option value="buddy">Buddy</option>
+                <option value="volunteer">Volunteer</option>
+              </select>
+            </label>
+            <label class="onboarding-filter-toggle" for="pipelineNudgeOnly">
+              <input type="checkbox" id="pipelineNudgeOnly" />
+              <span>Needs nudge only (&gt; 3 days)</span>
+            </label>
+          </div>
+        </section>
+
+        <div id="pipelineSections" class="onboarding-sections" aria-live="polite">
+          <p class="today-empty">Loading onboarding pipeline...</p>
+        </div>
       </div>
     </main>
 
