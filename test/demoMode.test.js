@@ -28,6 +28,7 @@ const authController = require('../controllers/authController');
 const appCtrl = require('../controllers/applicationController');
 const { bodies } = require('../validation/bodies');
 const { runDemoReset, RESET_HOUR } = require('../jobs/demoReset');
+const { resetDemoData } = require('../utils/demoReset');
 const { buildDayCoverage } = require('../utils/weekCoverage');
 
 function withEnv(patch, fn) {
@@ -90,6 +91,13 @@ test('isDemoMode stays off by default and is hard-blocked on shelterlink.online'
   assert.equal(isDemoMode({ DEMO_MODE: 'true', APP_URL: 'https://www.shelterlink.online' }), false);
 });
 
+test('DEMO_MODE requires a valid non-production HTTP origin', () => {
+  for (const APP_URL of [undefined, '', 'not a url', 'ftp://localhost', 'https://shelterlink.online?x=1', 'https://www.shelterlink.online./']) {
+    assert.equal(isDemoMode({ DEMO_MODE: 'true', APP_URL }), false, `must reject ${APP_URL}`);
+  }
+  assert.equal(isDemoMode({ DEMO_MODE: 'true', APP_URL: 'http://localhost:3000' }), true);
+});
+
 test('resolveSetupMode guards --demo against missing DEMO_MODE and live production origin', () => {
   const denied = resolveSetupMode({ args: ['--demo'], env: { NODE_ENV: 'development' } });
   assert.equal(denied.ok, false);
@@ -108,9 +116,34 @@ test('resolveSetupMode guards --demo against missing DEMO_MODE and live producti
 
   const okStaging = resolveSetupMode({
     args: ['--demo'],
-    env: { NODE_ENV: 'production', DEMO_MODE: 'true', APP_URL: 'https://staging.example.com' },
+    env: { NODE_ENV: 'staging', DEMO_MODE: 'true', APP_URL: 'https://staging.example.com' },
   });
   assert.deepEqual(okStaging, { ok: true, withSeed: false, demo: true });
+  assert.equal(resolveSetupMode({ args: ['--demo', '--force'], env: {
+    NODE_ENV: 'production', DEMO_MODE: 'true', APP_URL: 'https://staging.example.com',
+  } }).ok, false);
+});
+
+test('demo reset never seeds when NODE_ENV is production', async () => {
+  let queried = false;
+  await assert.rejects(() => resetDemoData({ query() { queried = true; } }, {
+    env: { NODE_ENV: 'production', DEMO_MODE: 'true', APP_URL: 'https://staging.example.com' },
+  }), /Refusing to reset/);
+  assert.equal(queried, false);
+});
+
+test('production public config hides configured accounts and one-click logins', () => {
+  for (const DEMO_MODE of [undefined, 'true']) {
+    withEnv({ NODE_ENV: 'production', DEMO_MODE, APP_URL: 'https://staging.example.com',
+      DEMO_ADMIN_EMAIL: 'demo.manager@example.com', DEMO_ADMIN_PASSWORD: 'test-only-password',
+      DEMO_VOLUNTEER_EMAIL: 'demo.volunteer@example.com', DEMO_VOLUNTEER_PASSWORD: 'test-only-password' }, () => {
+      const res = makeRes();
+      getPublicConfig({}, res);
+      assert.equal(res.body.oneClickDemo, false);
+      assert.deepEqual(res.body.demoLogins, []);
+      assert.deepEqual(res.body.accounts, []);
+    });
+  }
 });
 
 test('assertOnlyFictionalData allows fictional accounts and refuses real emails', async () => {
@@ -474,6 +507,18 @@ test('live DB: db:demo seeds Crosskennan Demo Shelter with 12 open shifts over 7
          VALUES (1, 'Real', 'Person', 'Real Person', 'real@charity.org.uk', 'x', 'volunteer')`
       );
       await assert.rejects(() => assertOnlyFictionalData(c), /Refusing to rebuild/);
+      let accountLookups = 0;
+      mock.setHandler(async (sql) => {
+        if (!/COUNT\(\*\)::int AS real_accounts/.test(sql)) accountLookups += 1;
+        const result = await c.query(sql);
+        return [result.rows];
+      });
+      await withEnv({ NODE_ENV: 'development', DEMO_MODE: 'true', APP_URL: 'http://localhost:3000' }, async () => {
+        const login = makeRes();
+        await authController.demoLogin(makeReq({ role: 'manager' }), login);
+        assert.equal(login.statusCode, 403);
+        assert.equal(accountLookups, 0, 'the account lookup must not run on a mixed database');
+      });
     });
   } finally {
     await withPgClient(maint, async (c) => {
