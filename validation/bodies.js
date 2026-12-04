@@ -75,6 +75,13 @@ const login = z
   })
   .strict();
 
+const demoLogin = z
+  .object({
+    role: z.enum(['manager', 'volunteer']),
+    pushEndpoint: optStr(2000),
+  })
+  .strict();
+
 const changePassword = z
   .object({
     currentPassword: str(200),
@@ -239,6 +246,7 @@ const profile = z
     emergency_contact_phone: optStr(40),
     skills: optStr(2000),
     availability: optStr(40),
+    marketing_consent: optFlag,
     home_type: optStr(20),
     has_garden: optFlag,
     garden_secure: optFlag,
@@ -260,6 +268,9 @@ const profile = z
     tag_ids: idList.optional(),
     tagIds: idList.optional(),
     tags: idList.optional(),
+    referee_name: optStr(200),
+    referee_email: optStr(254),
+    referee_relationship: optStr(200),
   })
   .strict();
 
@@ -282,6 +293,11 @@ const guardianConsent = z
     confirm: z.union([z.literal(true), z.literal('on'), z.literal('true')]).optional(),
   })
   .strict();
+// Staff entering a paper consent form (SL-NEXT-08). confirm here is the staff
+// member confirming they hold the signed form.
+const staffGuardianConsent = guardianConsent.extend({
+  consent_date: optStr(10),
+});
 const ageSettings = z
   .object({
     min_volunteer_age: z.union([z.number().int().min(1).max(99), z.null(), z.literal('')]).optional(),
@@ -587,6 +603,14 @@ const referenceRequest = z
   })
   .strict();
 
+const referenceNomination = z
+  .object({
+    referee_name: optStr(200),
+    referee_email: optStr(254),
+    referee_relationship: optStr(200),
+  })
+  .strict();
+
 const backgroundCheck = z
   .object({
     id: optId,
@@ -884,6 +908,25 @@ const queries = {
       series: qstr(10),
     })
     .strict(),
+  urgentCoverAudience: z
+    .object({
+      qualification_ids: z
+        .string()
+        .regex(/^[1-9]\d*(?:,[1-9]\d*)*$/)
+        .max(200)
+        .optional(),
+      qualification_id: z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .max(20)
+        .optional(),
+      opportunity_id: z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .max(20)
+        .optional(),
+    })
+    .strict(),
   applications: z.object({ status: qstr(40), limit: qstr(10) }).strict(),
   noShows: z
     .object({
@@ -932,6 +975,7 @@ const queries = {
   exportRange: z.object({ startDate: qdate, endDate: qdate, userId: qstr(20) }).strict(),
   exportOwn: z.object({ startDate: qdate, endDate: qdate }).strict(),
   impactReport: z.object({ startDate: qdate, endDate: qdate }).strict(),
+  hoursReport: z.object({ month: qstr(7) }).strict(),
   hoursStatement: z
     .object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -1031,6 +1075,7 @@ const bodies = {
   privacyNotice,
   registerAdmin,
   login,
+  demoLogin,
   twoFactorVerify,
   twoFactorSetup,
   twoFactorEnable,
@@ -1057,6 +1102,7 @@ const bodies = {
   fosterApproval,
   serviceSettings,
   guardianConsent,
+  staffGuardianConsent,
   ageSettings,
   retentionSettings,
   brandSettings,
@@ -1089,6 +1135,7 @@ const bodies = {
   threadMessage,
   mute,
   referenceRequest,
+  referenceNomination,
   backgroundCheck,
   publicReference,
   feedback,
@@ -1332,6 +1379,23 @@ const bodies = {
         .union([z.number().int().min(0).max(168), z.string().regex(/^\d{1,3}$/), z.literal(''), z.null()])
         .optional(),
       active: optFlag,
+    })
+    .strict(),
+  // SL-NEXT-14: qualification-targeted urgent-cover card post.
+  urgentCoverPost: z
+    .object({
+      opportunity_id: optId,
+      title: optStr(255),
+      location: optStr(500),
+      description: optStr(2000),
+      start_date: optStr(40),
+      end_date: optStr(40),
+      places_needed: z.union([
+        z.number().int().min(1).max(100),
+        z.string().regex(/^[1-9]\d{0,2}$/),
+      ]),
+      qualification_id: optId,
+      qualification_ids: idList.optional(),
     })
     .strict(),
   reorderFields,

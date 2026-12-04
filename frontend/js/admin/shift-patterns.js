@@ -8,6 +8,7 @@ import { apiRequest } from '../config.js';
 import { requireAuth, logout, isStaffOrAdminRole } from '../auth.js';
 import { showConfirm } from '../components/confirmDialog.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
+import { emptyStateNode } from '../utils/emptyStates.js';
 
 const WEEKDAY_LABELS = {
   mon: 'Monday',
@@ -145,6 +146,10 @@ function startEditing(pattern) {
     'Saving updates only unbooked future shifts. Shifts that already have volunteer or group bookings stay unchanged.';
   saveButton.textContent = 'Save changes to unbooked shifts';
   titleInput.focus();
+}
+
+function emptyPatternsNext(state) {
+  patternsBody.replaceChildren(el('tr', {}, el('td', { colSpan: 7 }, emptyStateNode(state))));
 }
 
 function emptyPatterns(text) {
@@ -297,7 +302,7 @@ async function loadPatterns() {
     const data = await res.json();
     cachedPatterns = Array.isArray(data.items) ? data.items : [];
     if (!cachedPatterns.length) {
-      emptyPatterns('No weekly shift patterns yet.');
+      emptyPatternsNext({ title: 'No weekly shift patterns yet. Add one and its shifts are created 8 weeks ahead.', actions: [{ label: 'Add a weekly pattern', href: '#patternForm' }] });
       return;
     }
     patternsBody.replaceChildren(...cachedPatterns.map(buildRow));

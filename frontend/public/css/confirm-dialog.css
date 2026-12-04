@@ -50,7 +50,7 @@
   transition: opacity 0.2s;
 }
 
-.confirm-dialog-btn:focus {
+.confirm-dialog-btn:focus-visible {
   outline: 2px solid var(--green, #0f766e);
   outline-offset: 2px;
 }

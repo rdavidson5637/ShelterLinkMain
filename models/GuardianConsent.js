@@ -80,6 +80,8 @@ async function listForUser(userId) {
 /**
  * Record a new consent. Any earlier active consent is withdrawn first, so
  * there is never more than one active row for a volunteer.
+ * details.consent_date (YYYY-MM-DD, optional) is the date written on a paper
+ * form entered by staff (SL-NEXT-08). Without it the consent is dated now.
  */
 async function record(userId, details, recordedBy) {
   if (!userId) throw new Error('userId is required');
@@ -94,8 +96,8 @@ async function record(userId, details, recordedBy) {
     );
     await conn.execute(
       `INSERT INTO guardian_consents
-         (user_id, guardian_name, guardian_relationship, guardian_phone, guardian_email, recorded_by)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+         (user_id, guardian_name, guardian_relationship, guardian_phone, guardian_email, recorded_by, consented_at)
+       VALUES (?, ?, ?, ?, ?, ?, COALESCE(CAST(? AS TIMESTAMP), CURRENT_TIMESTAMP))`,
       [
         userId,
         details.guardian_name,
@@ -103,6 +105,7 @@ async function record(userId, details, recordedBy) {
         details.guardian_phone || null,
         details.guardian_email || null,
         recordedBy || null,
+        details.consent_date || null,
       ]
     );
     await conn.commit();

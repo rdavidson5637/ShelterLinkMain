@@ -179,14 +179,99 @@ async function finishSignIn(user) {
   setTimeout(() => redirectToDashboard(user.role), 1000);
 }
 
+async function handleDemoLogin(role, triggerButton) {
+  const buttons = Array.from(document.querySelectorAll('[data-demo-login-role]'));
+  buttons.forEach((btn) => btn.setAttribute('disabled', 'true'));
+  if (triggerButton) triggerButton.setAttribute('aria-busy', 'true');
+  showMessage('');
+
+  try {
+    let pushEndpoint;
+    try {
+      pushEndpoint = await Promise.race([
+        getRegistration()
+          .then((reg) => reg?.pushManager?.getSubscription())
+          .then((sub) => sub?.endpoint),
+        new Promise((resolve) => setTimeout(() => resolve(undefined), 2000)),
+      ]);
+    } catch {
+      pushEndpoint = undefined;
+    }
+
+    const res = await apiRequest('/auth/demo-login', {
+      method: 'POST',
+      body: JSON.stringify({ role, pushEndpoint }),
+    });
+
+    if (res.ok) {
+      const user = await res.json();
+      await finishSignIn(user);
+      return;
+    }
+
+    const errorData = await res.json().catch(() => ({}));
+    showMessage(errorData.error || 'Demo sign-in did not work. Try again.', 'error');
+  } catch (error) {
+    showMessage('Network error. Please try again later.', 'error');
+  } finally {
+    buttons.forEach((btn) => btn.removeAttribute('disabled'));
+    if (triggerButton) triggerButton.removeAttribute('aria-busy');
+  }
+}
+
 async function loadDemoHints() {
   const card = document.getElementById('demoAccountsCard');
+  const heading = document.getElementById('demoAccountsHeading');
+  const intro = document.getElementById('demoAccountsIntro');
   const list = document.getElementById('demoAccountsList');
   if (!card || !list) return;
   try {
     const res = await apiRequest('/public/demo-info');
     if (!res.ok) return;
     const data = await res.json();
+
+    if (data.oneClickDemo && Array.isArray(data.demoLogins) && data.demoLogins.length) {
+      const shelterName = data.demoShelterName || 'Demo Shelter';
+      if (heading) heading.textContent = 'Try the demo';
+      if (intro) {
+        intro.textContent = `${shelterName} is a demonstration copy with fictional volunteers, animals, and shifts. Choose a role to sign in with one click.`;
+      }
+      list.replaceChildren();
+      const ul = document.createElement('ul');
+      ul.className = 'demo-login-list';
+
+      data.demoLogins.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'demo-login-row';
+
+        const meta = document.createElement('div');
+        meta.className = 'demo-login-meta';
+        const title = document.createElement('strong');
+        title.textContent = item.name || item.role;
+        const email = document.createElement('span');
+        email.className = 'demo-login-email';
+        email.textContent = item.email || '';
+        const summary = document.createElement('p');
+        summary.className = 'demo-login-summary';
+        summary.textContent = item.summary || '';
+        meta.append(title, email, summary);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = item.role === 'manager' ? 'demo-login-button' : 'demo-login-button secondary outline';
+        btn.dataset.demoLoginRole = item.role;
+        btn.textContent = item.buttonLabel || `Log in as demo ${item.role}`;
+        btn.addEventListener('click', () => handleDemoLogin(item.role, btn));
+
+        li.append(meta, btn);
+        ul.appendChild(li);
+      });
+
+      list.appendChild(ul);
+      card.hidden = false;
+      return;
+    }
+
     if (!data.showDemoHints || !Array.isArray(data.accounts) || !data.accounts.length) {
       return;
     }

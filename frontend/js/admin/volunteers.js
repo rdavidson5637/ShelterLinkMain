@@ -5,6 +5,9 @@ import { createOverflowMenu, createIdentityCell } from '../components/overflowMe
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { showConfirm } from '../components/confirmDialog.js';
 import { sortVolunteers, reliabilitySectionHtml } from './reliability.js';
+import { canRecordPaperConsent, paperConsentFormHtml, bindPaperConsentForm } from './guardian-consent-paper.js';
+import { volunteersEmptyStateHtml } from '../utils/emptyStates.js';
+import { loadBrand } from '../brand.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const searchInput = document.getElementById('searchInput');
@@ -237,8 +240,11 @@ function renderTable() {
   const cardList = volunteersCardList;
 
   if (!filteredVolunteers.length) {
-    volunteersTableBody.innerHTML = '<tr><td colspan="10">No volunteers found</td></tr>';
-    if (cardList) cardList.innerHTML = '<p>No volunteers found</p>';
+    const hasVolunteers = allVolunteers.length > 0;
+    const html = volunteersEmptyStateHtml({ hasVolunteers });
+    volunteersTableBody.innerHTML = `<tr><td colspan="10">${html}</td></tr>`;
+    if (cardList) cardList.innerHTML = html;
+    if (!hasVolunteers) openInvitePanel({ focus: false });
     return;
   }
 
@@ -405,24 +411,84 @@ async function loadVettingSection(userId) {
       refsEl.replaceChildren();
       if (!refs.length) {
         const empty = document.createElement('p');
-        empty.textContent = 'No references requested yet.';
+        empty.className = 'ref-meta';
+        empty.textContent = 'No referees listed or requested yet.';
         refsEl.appendChild(empty);
       } else {
         const list = document.createElement('ul');
+        list.className = 'ref-list';
         refs.forEach((r) => {
           const item = document.createElement('li');
+          item.className = 'ref-row';
+
+          const header = document.createElement('div');
+          header.className = 'ref-row-header';
           const title = document.createElement('strong');
           title.textContent = r.referee_name || 'Referee';
-          item.appendChild(title);
-          const suitable = r.is_suitable != null ? ` · suitable: ${r.is_suitable ? 'yes' : 'no'}` : '';
-          const detail = document.createElement('span');
-          detail.textContent = ` (${r.referee_email || 'no email'}) - ${r.status}${suitable}`;
+          const status = document.createElement('span');
+          status.className = 'ref-status';
+          if (r.status === 'pending') status.textContent = 'Not yet requested';
+          else if (r.status === 'requested') {
+            status.textContent = r.expires_at
+              ? `Requested (expires ${String(r.expires_at).slice(0, 10)})`
+              : 'Requested';
+          } else if (r.status === 'received') {
+            status.textContent = r.responded_at
+              ? `Received ${String(r.responded_at).slice(0, 10)}`
+              : 'Received';
+          } else if (r.status === 'declined') status.textContent = 'Declined';
+          else if (r.status === 'expired') status.textContent = 'Expired';
+          else status.textContent = String(r.status || 'Unknown');
+          header.append(title, status);
+          item.appendChild(header);
+
+          const metaBits = [r.referee_email || 'no email'];
+          if (r.referee_relationship) metaBits.push(r.referee_relationship);
+          if (r.status === 'received' && r.is_suitable != null) {
+            metaBits.push(`Suitable: ${r.is_suitable ? 'yes' : 'no'}`);
+          }
+          const detail = document.createElement('p');
+          detail.className = 'ref-meta';
+          detail.textContent = metaBits.join(' · ');
           item.appendChild(detail);
+
           if (r.comments) {
-            const note = document.createElement('div');
-            note.textContent = `Comments: ${r.comments}`;
+            const note = document.createElement('p');
+            note.className = 'ref-comments';
+            note.textContent = r.comments;
             item.appendChild(note);
           }
+
+          if (r.status === 'pending' || r.status === 'expired') {
+            const sendBtn = document.createElement('button');
+            sendBtn.type = 'button';
+            sendBtn.className = 'button-small';
+            sendBtn.textContent =
+              r.status === 'expired' ? 'Resend reference request' : 'Send reference request';
+            sendBtn.addEventListener('click', async () => {
+              sendBtn.disabled = true;
+              try {
+                const sendRes = await apiRequest(
+                  `/vetting/volunteers/${userId}/references/${r.id}/send`,
+                  { method: 'POST', body: {} }
+                );
+                const sendBody = await sendRes.json().catch(() => ({}));
+                if (!sendRes.ok) {
+                  setMessage(sendBody.error || 'Failed to send reference request', 'error');
+                  sendBtn.disabled = false;
+                  return;
+                }
+                setMessage('Reference request emailed to referee (link expires in 14 days).', 'success');
+                await loadVettingSection(userId);
+              } catch (error) {
+                console.error('[Admin] send reference error:', error);
+                setMessage('Network error sending reference request', 'error');
+                sendBtn.disabled = false;
+              }
+            });
+            item.appendChild(sendBtn);
+          }
+
           list.appendChild(item);
         });
         refsEl.appendChild(list);
@@ -775,6 +841,7 @@ async function viewProfile(userId) {
     // or under the shelter minimum.
     let guardianHtml = '';
     let guardianActive = false;
+    let guardianPaperForm = false;
     try {
       const gRes = await apiRequest(`/admin/volunteers/${userId}/guardian-consent`, { method: 'GET' });
       if (gRes.ok) {
@@ -785,10 +852,18 @@ async function viewProfile(userId) {
         } else if (g.consent_required && g.consent) {
           const c = g.consent;
           const contact = [c.guardian_phone, c.guardian_email].filter(Boolean).join(' · ');
-          guardianHtml = `<p>Given by <strong>${escapeHtml(c.guardian_name)}</strong> (${escapeHtml(c.guardian_relationship)}) on ${escapeHtml(String(c.consented_at || '').slice(0, 10))}${contact ? ` · ${escapeHtml(contact)}` : ''}.</p>
+          const source = c.recorded_by_staff ? ' Entered by staff from a paper form.' : '';
+          guardianHtml = `<p>Given by <strong>${escapeHtml(c.guardian_name)}</strong> (${escapeHtml(c.guardian_relationship)}) on ${escapeHtml(String(c.consented_at || '').slice(0, 10))}${contact ? ` · ${escapeHtml(contact)}` : ''}.${source}</p>
             <button type="button" class="secondary button-small" id="withdrawGuardianConsentBtn">Withdraw consent</button>`;
         } else if (g.consent_required) {
           guardianHtml = '<p>Under 18 with no parent or guardian consent. Cannot book shifts until it is given.</p>';
+        }
+        // SL-NEXT-08: staff can enter a consent the guardian signed on paper.
+        if (canRecordPaperConsent(g)) {
+          guardianPaperForm = true;
+          guardianHtml += paperConsentFormHtml({
+            volunteerName: profile.user_name || `${profile.first_name || ''} ${profile.last_name || ''}`.trim(),
+          });
         }
       }
     } catch {
@@ -1304,6 +1379,17 @@ async function viewProfile(userId) {
 
     await loadVettingSection(userId);
 
+    if (guardianPaperForm) {
+      bindPaperConsentForm({
+        userId,
+        apiRequest,
+        onSaved: async () => {
+          setMessage('Guardian consent recorded from the paper form.', 'success');
+          await viewProfile(userId);
+        },
+      });
+    }
+
     const withdrawConsentBtn = document.getElementById('withdrawGuardianConsentBtn');
     if (withdrawConsentBtn && guardianActive) {
       withdrawConsentBtn.addEventListener('click', () => {
@@ -1643,7 +1729,63 @@ async function loadVolunteers({ keepMessage = false } = {}) {
   }
 }
 
+const invitePanel = document.getElementById('addVolunteerSection');
+const signupLinkInput = document.getElementById('volunteerSignupLink');
+const copySignupLinkButton = document.getElementById('copySignupLinkButton');
+const copySignupLinkStatus = document.getElementById('copySignupLinkStatus');
+
+function openInvitePanel({ focus = true } = {}) {
+  if (!invitePanel) return;
+  invitePanel.open = true;
+  if (focus) {
+    invitePanel.scrollIntoView?.({ block: 'start' });
+    (copySignupLinkButton || invitePanel).focus?.();
+  }
+}
+
+async function fillSignupLink() {
+  if (!signupLinkInput) return;
+  const origin = window.location.origin;
+  let link = `${origin}/register.html`;
+  try {
+    const brand = await loadBrand();
+    if (brand?.slug) link = `${origin}/join/${encodeURIComponent(brand.slug)}`;
+  } catch (_) {
+    /* keep the plain register link */
+  }
+  signupLinkInput.value = link;
+}
+
+async function copySignupLink() {
+  if (!signupLinkInput?.value) return;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(signupLinkInput.value);
+    copied = true;
+  } catch (_) {
+    signupLinkInput.select();
+  }
+  if (copySignupLinkStatus) {
+    copySignupLinkStatus.textContent = copied
+      ? 'Link copied. Paste it into an email or message.'
+      : 'Link selected. Copy it with your keyboard or the share menu.';
+  }
+}
+
+function clearVolunteerFilters() {
+  if (searchInput) searchInput.value = '';
+  if (statusFilter) statusFilter.value = 'all';
+  filterVolunteers();
+}
+
 function attachEventListeners() {
+  copySignupLinkButton?.addEventListener('click', () => copySignupLink());
+  // Empty-state buttons are re-rendered, so listen on the list containers.
+  for (const container of [volunteersTableBody, volunteersCardList]) {
+    container?.addEventListener('click', (event) => {
+      if (event.target.closest?.('#clearVolunteerFilters')) clearVolunteerFilters();
+    });
+  }
   if (searchInput) {
     searchInput.addEventListener('input', filterVolunteers);
   }
@@ -1708,9 +1850,11 @@ async function init() {
   currentUser = await enforceAdmin();
   if (!currentUser) return;
   attachEventListeners();
+  fillSignupLink();
   await loadQualificationsCatalog();
   await loadVolunteers();
   const params = new URLSearchParams(window.location.search);
+  if (params.get('invite') === '1') openInvitePanel();
   const userParam = params.get('user') || params.get('userId');
   if (userParam) {
     await viewProfile(Number(userParam));

@@ -3,49 +3,71 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('filterNavForRole keeps every admin item for admin', async () => {
-  const { ADMIN_MANAGE, ADMIN_INSIGHT, ADMIN_PRIMARY, filterNavForRole } = await import(
-    '../frontend/js/components/navConfig.js'
+test('staff navigation has exactly four items: Today, Shifts, Volunteers, Settings', async () => {
+  const { ADMIN_NAV, navGroupsForRole } = await import('../frontend/js/components/navConfig.js');
+  assert.deepEqual(
+    ADMIN_NAV.map((group) => group.label),
+    ['Today', 'Shifts', 'Volunteers', 'Settings']
   );
-  assert.equal(filterNavForRole(ADMIN_PRIMARY, 'admin').length, ADMIN_PRIMARY.length);
-  assert.equal(filterNavForRole(ADMIN_MANAGE, 'admin').length, ADMIN_MANAGE.length);
-  assert.equal(filterNavForRole(ADMIN_INSIGHT, 'admin').length, ADMIN_INSIGHT.length);
+  assert.deepEqual(
+    navGroupsForRole('admin').map((group) => group.label),
+    ['Today', 'Shifts', 'Volunteers', 'Settings']
+  );
+  assert.deepEqual(
+    navGroupsForRole('staff').map((group) => group.label),
+    ['Today', 'Shifts', 'Volunteers', 'Settings']
+  );
+  assert.deepEqual(navGroupsForRole('volunteer'), []);
+  const homes = Object.fromEntries(navGroupsForRole('admin').map((g) => [g.id, g.href]));
+  assert.equal(homes.today, '/pages/admin/dashboard.html');
+  assert.equal(homes.shifts, '/pages/admin/opportunities.html');
+  assert.equal(homes.people, '/pages/admin/volunteers.html');
+  assert.equal(homes.settings, '/pages/admin/security.html');
+});
+
+test('every staff page that used to be in the nav is still under one of the four items', async () => {
+  const { ADMIN_NAV_ITEMS } = await import('../frontend/js/components/navConfig.js');
+  const hrefs = new Set(ADMIN_NAV_ITEMS.map((item) => item.href));
+  const expected = [
+    'dashboard', 'opportunities', 'shift-patterns', 'day-sheet', 'sign-in-sheet', 'week-sheet',
+    'urgent-cover', 'animals', 'care-gaps', 'fosters', 'transport', 'review-applications',
+    'no-shows', 'approve-hours', 'approve-mileage', 'volunteers', 'onboarding', 'induction',
+    'expiry-dashboard', 'resources', 'announcements', 'wishlist', 'events', 'qualifications',
+    'training', 'custom-fields', 'waivers', 'branding', 'closures', 'email-previews',
+    'group-bookings', 'threads', 'reports', 'impact-report', 'hours-report', 'feedback',
+    'staff-guide', 'team', 'security', 'audit-log', 'privacy',
+  ];
+  for (const name of expected) {
+    assert.ok(hrefs.has(`/pages/admin/${name}.html`), `${name} reachable from staff nav`);
+  }
+  assert.ok(hrefs.has('/pages/admin/help/index.html'));
+  const ids = ADMIN_NAV_ITEMS.map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length, 'nav ids are unique');
 });
 
 test('filterNavForRole hides admin-only destinations from staff', async () => {
-  const { ADMIN_MANAGE, ADMIN_INSIGHT, filterNavForRole } = await import(
+  const { ADMIN_NAV_ITEMS, filterNavForRole, navGroupsForRole } = await import(
     '../frontend/js/components/navConfig.js'
   );
-  const manage = filterNavForRole(ADMIN_MANAGE, 'staff').map((i) => i.id);
-  const insight = filterNavForRole(ADMIN_INSIGHT, 'staff').map((i) => i.id);
-  assert.deepEqual(manage, [
-    'onboarding',
-    'induction',
-    'expiry',
-    'resources',
-    'announcements',
-    'wishlist',
-    'events',
-    'qualifications',
-    'closures',
-    'groups',
-    'messages',
-  ]);
-  assert.deepEqual(insight, ['impact-report', 'feedback', 'volunteer-checkins', 'staff-help', 'staff-guide', 'security']);
-  assert.ok(manage.includes('qualifications'));
-  assert.ok(!manage.includes('training'));
-  assert.ok(!manage.includes('custom-fields'));
-  assert.ok(!manage.includes('waivers'));
-  assert.ok(!insight.includes('reports'));
-  assert.ok(!insight.includes('audit'));
-  assert.ok(!insight.includes('privacy'));
+  assert.equal(filterNavForRole(ADMIN_NAV_ITEMS, 'admin').length, ADMIN_NAV_ITEMS.length);
+  const staffIds = navGroupsForRole('staff').flatMap((group) => group.items.map((i) => i.id));
+  for (const hidden of ['training', 'custom-fields', 'waivers', 'branding', 'email-previews', 'reports', 'audit', 'privacy', 'team']) {
+    assert.ok(!staffIds.includes(hidden), `${hidden} hidden from staff`);
+  }
+  for (const shown of ['qualifications', 'staff-help', 'security', 'wishlist', 'hours-report', 'volunteer-checkins']) {
+    assert.ok(staffIds.includes(shown), `${shown} visible to staff`);
+  }
+  const groupHomesAreVisible = navGroupsForRole('staff').every((group) =>
+    group.items.some((item) => item.href === group.href)
+  );
+  assert.ok(groupHomesAreVisible, 'each group home is a page the role can open');
 });
 
 test('filterNavForRole hides admin navigation from volunteers', async () => {
-  const { ADMIN_PRIMARY, VOLUNTEER_NAV, filterNavForRole } = await import(
+  const { ADMIN_NAV_ITEMS, VOLUNTEER_NAV, filterNavForRole } = await import(
     '../frontend/js/components/navConfig.js'
   );
-  assert.deepEqual(filterNavForRole(ADMIN_PRIMARY, 'volunteer'), []);
+  assert.deepEqual(filterNavForRole(ADMIN_NAV_ITEMS, 'volunteer'), []);
   assert.equal(VOLUNTEER_NAV.length, 14);
   const applications = VOLUNTEER_NAV.find((item) => item.id === 'applications');
   assert.equal(applications.href, '/pages/volunteer/my-applications.html');
@@ -57,7 +79,7 @@ test('volunteer nav keeps daily items primary and tucks the rest under More', as
   );
   assert.deepEqual(
     VOLUNTEER_PRIMARY.map((item) => item.label),
-    ['Home', 'Find shifts', 'Calendar', 'Messages']
+    ['My shifts', 'Find shifts', 'Calendar', 'Messages']
   );
   assert.deepEqual(
     VOLUNTEER_MORE.map((item) => item.label),
@@ -109,14 +131,15 @@ test('isCurrentPath treats hours subpages as Hours, and More detects those paths
   assert.equal(volunteerMoreContainsPath('/pages/volunteer/dashboard.html'), false);
 });
 
-test('isCurrentPath treats create-opportunity as Shifts; ADMIN_PRIMARY has no adminOnly items', async () => {
-  const { ADMIN_PRIMARY, isCurrentPath } = await import('../frontend/js/components/navConfig.js');
+test('isCurrentPath treats create-opportunity as Shifts; the Shifts group holds it', async () => {
+  const { ADMIN_NAV, groupContainsPath, isCurrentPath } = await import(
+    '../frontend/js/components/navConfig.js'
+  );
   assert.equal(
     isCurrentPath('/pages/admin/opportunities.html', '/pages/admin/create-opportunity.html'),
     true
   );
-  assert.equal(
-    ADMIN_PRIMARY.every((item) => !item.adminOnly),
-    true
-  );
+  const shifts = ADMIN_NAV.find((group) => group.id === 'shifts');
+  assert.equal(groupContainsPath(shifts, '/pages/admin/create-opportunity.html'), true);
+  assert.equal(groupContainsPath(shifts, '/pages/admin/volunteers.html'), false);
 });

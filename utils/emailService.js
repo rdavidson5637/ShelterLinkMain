@@ -511,15 +511,30 @@ async function sendUrgentCover(volunteerEmail, details = {}) {
   const title = details.opportunityTitle || 'a volunteer shift';
   const when = details.whenLabel || details.date || '';
   const location = details.location || '';
-  const subject = `Cover needed: ${title}${when ? ` ${when}` : ''}`;
+  const placesNeeded = Number(details.placesNeeded) || 0;
+  const qualNames = Array.isArray(details.qualificationNames)
+    ? details.qualificationNames.filter(Boolean)
+    : [];
+  const summaryLine = details.summaryLine || '';
+  const subject = summaryLine
+    ? `Urgent cover: ${summaryLine}`
+    : `Cover needed: ${title}${when ? ` ${when}` : ''}`;
+  const needText =
+    placesNeeded > 0
+      ? ` (${placesNeeded} ${placesNeeded === 1 ? 'person' : 'people'} needed)`
+      : '';
+  const qualLine = qualNames.length
+    ? `<p>Required qualification: <strong>${escapeHtml(qualNames.join(', '))} only</strong></p>`
+    : '';
   return sendEmail(
     volunteerEmail,
     subject,
     `
-    <p>Hello${details.firstName ? ` ${details.firstName}` : ''},</p>
-    <p>We urgently need cover for <strong>${title}</strong>${when ? ` on <strong>${when}</strong>` : ''}.</p>
-    ${location ? `<p>Location: ${location}</p>` : ''}
-    <p>If you can help, please log in to ShelterLink and apply for the shift.</p>
+    <p>Hello${details.firstName ? ` ${escapeHtml(details.firstName)}` : ''},</p>
+    <p>We urgently need cover for <strong>${escapeHtml(title)}</strong>${when ? ` on <strong>${escapeHtml(when)}</strong>` : ''}${escapeHtml(needText)}.</p>
+    ${location ? `<p>Location: ${escapeHtml(location)}</p>` : ''}
+    ${qualLine}
+    <p>If you can help, open ShelterLink and tap Claim on the urgent-cover card.</p>
     <p>Thank you,<br/>${brand.signoff}</p>
     `
   );
@@ -1064,6 +1079,67 @@ async function sendVolunteerShiftNoteAlert(staffEmail, details = {}) {
   return sendEmail(staffEmail, parts.subject, parts.html, parts.text);
 }
 
+/**
+ * Staff-triggered volunteer reference request (SL-DAY-27).
+ * Sent only on an explicit staff click. Email only.
+ */
+function buildReferenceRequest(details = {}, brand) {
+  const refereeName = escapeHtml(details.refereeName || 'there');
+  const volunteerName = escapeHtml(details.volunteerName || 'A volunteer');
+  const shelter = brand.name ? ` at ${brand.name}` : ' at the shelter';
+  const link = escapeHtml(details.link || '');
+  const expiresOn = escapeHtml(String(details.expiresOn || '').slice(0, 10) || 'in 14 days');
+  const subjectSuffix = brand.namePlain ? ` / ${brand.namePlain}` : '';
+  return withText(
+    `Reference request - ShelterLink${subjectSuffix}`,
+    `
+    <p>Hello ${refereeName},</p>
+    <p>${volunteerName} has listed you as a referee for volunteering${shelter} via ShelterLink.</p>
+    <p>Please complete this short confidential form:</p>
+    <p><a href="${link}">Provide a reference</a></p>
+    <p>This link expires on ${expiresOn}.</p>
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendReferenceRequestEmail(refereeEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildReferenceRequest(details, brand);
+  return sendEmail(refereeEmail, parts.subject, parts.html, parts.text);
+}
+
+function buildOnboardingNudge(details = {}, brand = { name: '', namePlain: '', signoff: 'ShelterLink' }) {
+  const recipientName = escapeHtml(details.recipientName || 'there');
+  const stageLabel = escapeHtml(details.stageLabel || 'Onboarding');
+  const nextStep = escapeHtml(details.nextStep || 'Complete your next onboarding step.');
+  const shelter = brand.name ? ` at ${brand.name}` : '';
+  const link = details.link ? escapeHtml(details.link) : '';
+  const subjectSuffix = brand.namePlain ? ` / ${brand.namePlain}` : '';
+  const forVolunteerNote = details.forVolunteerName
+    ? `<p>This is a quick reminder about <strong>${escapeHtml(details.forVolunteerName)}</strong>'s onboarding${shelter}.</p>`
+    : `<p>This is a quick reminder about your volunteer onboarding${shelter}.</p>`;
+  const linkHtml = link ? `<p><a href="${link}">Open ShelterLink to continue</a></p>` : '';
+
+  return withText(
+    `Volunteer onboarding reminder - ${details.stageLabel || 'Next step'}${subjectSuffix}`,
+    `
+    <p>Hello ${recipientName},</p>
+    ${forVolunteerNote}
+    <p><strong>Current stage:</strong> ${stageLabel}</p>
+    <p><strong>Next step:</strong> ${nextStep}</p>
+    ${linkHtml}
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendOnboardingNudge(toEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildOnboardingNudge(details, brand);
+  return sendEmail(toEmail, parts.subject, parts.html, parts.text);
+}
+
 module.exports = {
   currentShelterName,
   brandBits,
@@ -1127,4 +1203,8 @@ module.exports = {
   sendNoShowFollowUp,
   buildVolunteerShiftNoteAlert,
   sendVolunteerShiftNoteAlert,
+  buildReferenceRequest,
+  sendReferenceRequestEmail,
+  buildOnboardingNudge,
+  sendOnboardingNudge,
 };

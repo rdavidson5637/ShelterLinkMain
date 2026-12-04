@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { formatDateOnly } from '../utils/dateFormat.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const tableBody = document.getElementById('noShowTableBody');
@@ -61,7 +62,7 @@ function closeEmailPanels(exceptId = null) {
 function renderTable(items) {
   if (!tableBody) return;
   if (!items.length) {
-    tableBody.innerHTML = '<tr><td colspan="5">No no-shows match these filters</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="5">${emptyStateHtml({ title: 'No no-shows match these filters. Clear them to see every no-show.', actions: [{ label: 'Clear filters', href: '/pages/admin/no-shows.html' }] })}</td></tr>`;
     return;
   }
 

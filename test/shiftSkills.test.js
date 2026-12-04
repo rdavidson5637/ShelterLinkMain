@@ -44,14 +44,14 @@ test('skills catalog page is available to staff, not admin-only', () => {
 });
 
 test('staff nav includes Skills and create-opportunity labels required skills', async () => {
-  const { ADMIN_MANAGE, filterNavForRole } = await import(
+  const { ADMIN_NAV_ITEMS, filterNavForRole } = await import(
     '../frontend/js/components/navConfig.js'
   );
-  const item = ADMIN_MANAGE.find((i) => i.id === 'qualifications');
+  const item = ADMIN_NAV_ITEMS.find((i) => i.id === 'qualifications');
   assert.ok(item);
   assert.equal(item.label, 'Skills');
   assert.equal(item.adminOnly, undefined);
-  const manage = filterNavForRole(ADMIN_MANAGE, 'staff').map((i) => i.id);
+  const manage = filterNavForRole(ADMIN_NAV_ITEMS, 'staff').map((i) => i.id);
   assert.ok(manage.includes('qualifications'));
 
   const createHtml = read('frontend/pages/admin/create-opportunity.html');

@@ -34,6 +34,12 @@ const { isPlatformOwnerUser } = require('../middleware/platformOwner');
 const twoFactor = require('./twoFactorController');
 const { recordSignInDevice } = require('../utils/deviceSummary');
 const { isBcryptHash } = require('../utils/importedAccount');
+const {
+  isDemoMode,
+  isFictionalDemoEmail,
+  demoManagerEmail,
+  demoVolunteerEmail,
+} = require('../utils/demoMode');
 
 function privacyNoticeAccepted(value) {
   return value === true || value === 'on' || value === 'true';
@@ -271,6 +277,62 @@ async function login(req, res) {
   }
 }
 
+/**
+ * One-click demo sign-in (SL-NEXT-10).
+ * Refused with 404 outside DEMO_MODE=true or on the live production origin,
+ * and refuses any non-fictional email or mismatched role.
+ */
+async function demoLogin(req, res) {
+  if (!isDemoMode()) {
+    return res.status(404).json({ error: 'API endpoint not found' });
+  }
+  if (!isBypass()) return runWithoutShelter(() => demoLogin(req, res));
+  try {
+    const { role, pushEndpoint } = req.body || {};
+    if (role !== 'manager' && role !== 'volunteer') {
+      return res.status(400).json({ error: 'Demo role must be manager or volunteer' });
+    }
+
+    const email = role === 'manager' ? demoManagerEmail() : demoVolunteerEmail();
+    if (!isFictionalDemoEmail(email)) {
+      return res.status(404).json({ error: 'Demo account is not configured' });
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT user_id, first_name, last_name, name, email, password, role, shelter_id, created_at,
+              privacy_notice_version
+       FROM users
+       WHERE lower(email) = lower(?)`,
+      [email]
+    );
+    if (rows.length !== 1) {
+      return res.status(404).json({ error: 'Demo account not found. Run DEMO_MODE=true npm run db:demo first.' });
+    }
+    const user = rows[0];
+    if (!isFictionalDemoEmail(user.email)) {
+      return res.status(403).json({ error: 'Demo login is restricted to fictional demo accounts' });
+    }
+
+    const expectedRoleOk =
+      role === 'manager'
+        ? user.role === 'admin' || user.role === 'staff'
+        : user.role === 'volunteer';
+    if (!expectedRoleOk) {
+      return res.status(403).json({ error: 'Demo account role mismatch' });
+    }
+
+    if (user.shelter_id != null && !isActiveStatus(await shelterStatus(user.shelter_id))) {
+      return res.status(403).json({ error: SUSPENDED_MESSAGE, code: 'shelter_suspended' });
+    }
+
+    return completeSignIn(req, res, user, { rememberMe: false, pushEndpoint });
+  } catch (error) {
+    console.error('[Auth] demoLogin error:', error.message);
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 async function acknowledgePrivacyNotice(req, res) {
   try {
     if (!req.session || !req.session.userId) {
@@ -407,6 +469,43 @@ async function getCurrentUser(req, res) {
     console.error('[Auth] getCurrentUser error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });
     return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+/**
+ * Read-only session probe for public pages and the kiosk lock screen.
+ * Always answers 200 with Cache-Control: no-store so unauthenticated visitors
+ * do not trigger 401 console errors on public routes. Protected endpoints
+ * (/api/auth/me, /api/kiosk/status) keep their 401 contracts unchanged.
+ */
+async function getSessionStatus(req, res) {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (!req.session || !req.session.userId) {
+      return res.status(200).json({ authenticated: false, kiosk: false, user: null });
+    }
+    if (req.session.kioskMode === true) {
+      return res.status(200).json({ authenticated: false, kiosk: true, user: null });
+    }
+    const [rows] = await pool.execute(
+      `SELECT user_id, first_name, last_name, name, email, role, created_at, privacy_notice_version
+       FROM users
+       WHERE user_id = ?
+       LIMIT 1`,
+      [req.session.userId]
+    );
+    const user = rows[0];
+    if (!user) {
+      return res.status(200).json({ authenticated: false, kiosk: false, user: null });
+    }
+    return res.status(200).json({
+      authenticated: true,
+      kiosk: false,
+      user: respondSafeUser(user),
+    });
+  } catch (error) {
+    console.error('[Auth] getSessionStatus error:', error.message);
+    return res.status(200).json({ authenticated: false, kiosk: false, user: null });
   }
 }
 
@@ -598,9 +697,11 @@ module.exports = {
   register,
   registerAdmin,
   login,
+  demoLogin,
   logout,
   logoutAll,
   getCurrentUser,
+  getSessionStatus,
   listMyMemberships,
   acknowledgePrivacyNotice,
   forgotPassword,

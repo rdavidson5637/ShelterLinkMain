@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const form = document.getElementById('animalForm');
 const photoForm = document.getElementById('photoForm');
@@ -70,12 +71,7 @@ async function loadAnimals() {
   const animals = await res.json();
   tableBody.innerHTML = '';
   if (!animals.length) {
-    tableBody.innerHTML = `<tr><td colspan="7">
-      <div class="empty-state">
-        <p>No animals yet.</p>
-        <a href="#animalForm" role="button" class="outline">Add an animal</a>
-      </div>
-    </td></tr>`;
+    tableBody.innerHTML = `<tr><td colspan="7">${emptyStateHtml({ title: 'No animals yet. Add your first animal so shifts and day sheets can name them.', actions: [{ label: 'Add an animal', href: '#animalForm' }] })}</td></tr>`;
     return;
   }
   animals.forEach((animal) => {

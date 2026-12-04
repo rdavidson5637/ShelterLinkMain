@@ -2,6 +2,7 @@ import { apiRequest } from '../config.js';
 import { requireAuth, logout } from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { showConfirm } from '../components/confirmDialog.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const listEl = document.getElementById('eventList');
@@ -22,7 +23,7 @@ function renderItems(items) {
   if (!listEl) return;
   if (!items.length) {
     listEl.innerHTML =
-      '<p class="event-empty">No upcoming shelter events right now.</p>';
+      emptyStateHtml({ title: 'No upcoming shelter events right now. Book a shift in the meantime.', actions: [{ label: 'Find shifts', href: '/pages/volunteer/browse-shifts.html' }] });
     return;
   }
 

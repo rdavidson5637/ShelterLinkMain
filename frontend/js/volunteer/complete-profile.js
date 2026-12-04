@@ -192,7 +192,7 @@ function collectEmergencyContactFields(formElement) {
 
 function formDataToPayload(formElement) {
   const data = new FormData(formElement);
-  return {
+  const payload = {
     date_of_birth: data.get('date_of_birth'),
     address: data.get('address'),
     ...collectEmergencyContactFields(formElement),
@@ -203,6 +203,15 @@ function formDataToPayload(formElement) {
     tag_ids: getSelectedTagIds(interestTagsEl),
     ...collectFosterFields(formElement),
   };
+  const refName = String(data.get('referee_name') || '').trim();
+  const refEmail = String(data.get('referee_email') || '').trim();
+  const refRel = String(data.get('referee_relationship') || '').trim();
+  if (refName || refEmail || refRel) {
+    payload.referee_name = refName;
+    payload.referee_email = refEmail;
+    if (refRel) payload.referee_relationship = refRel;
+  }
+  return payload;
 }
 
 function fillForm(profile = {}) {
@@ -617,6 +626,12 @@ async function handleSubmit(event) {
   }
   if (!payload.address) errors.push({ field: 'address', message: 'Enter your address.' });
   if (!payload.availability) errors.push({ field: 'availability', message: 'Select your availability.' });
+  if ((payload.referee_name && !payload.referee_email) || (!payload.referee_name && payload.referee_email)) {
+    errors.push({
+      field: payload.referee_name ? 'referee_email' : 'referee_name',
+      message: 'Enter both your referee name and email address, or leave both blank.',
+    });
+  }
   if (errors.length) {
     showFormErrors(form, errors);
     return;
@@ -690,6 +705,160 @@ async function loadBuddy() {
   }
 }
 
+function referenceStatusLabel(status) {
+  switch (status) {
+    case 'pending':
+      return 'Not yet requested';
+    case 'requested':
+      return 'Request sent';
+    case 'received':
+      return 'Received';
+    case 'declined':
+      return 'Declined';
+    case 'expired':
+      return 'Expired';
+    default:
+      return String(status || 'Unknown');
+  }
+}
+
+function setRefMessage(type, text) {
+  const el = document.getElementById('volunteerReferencesMessage');
+  if (!el) return;
+  el.replaceChildren();
+  if (!text) return;
+  const p = document.createElement('p');
+  p.className = type === 'error' ? 'error' : 'success';
+  p.textContent = text;
+  el.appendChild(p);
+}
+
+async function loadMyReferences() {
+  const section = document.getElementById('volunteerReferencesSection');
+  const listEl = document.getElementById('volunteerReferencesList');
+  if (!section || !listEl) return;
+  section.hidden = false;
+  try {
+    const res = await apiRequest('/vetting/me/references', { method: 'GET' });
+    if (!res.ok) {
+      listEl.textContent = 'Unable to load your referees right now.';
+      return;
+    }
+    const refs = await res.json();
+    listEl.replaceChildren();
+    if (!Array.isArray(refs) || !refs.length) {
+      const empty = document.createElement('p');
+      empty.className = 'ref-meta';
+      empty.textContent = 'No referees listed yet.';
+      listEl.appendChild(empty);
+      return;
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'ref-list';
+    refs.forEach((ref) => {
+      const li = document.createElement('li');
+      li.className = 'ref-row';
+
+      const header = document.createElement('div');
+      header.className = 'ref-row-header';
+      const strong = document.createElement('strong');
+      strong.textContent = ref.referee_name || 'Referee';
+      const status = document.createElement('span');
+      status.className = 'ref-status';
+      status.textContent = referenceStatusLabel(ref.status);
+      header.append(strong, status);
+      li.appendChild(header);
+
+      const meta = document.createElement('p');
+      meta.className = 'ref-meta';
+      const parts = [ref.referee_email || ''];
+      if (ref.referee_relationship) parts.push(ref.referee_relationship);
+      if (ref.status === 'requested' && ref.expires_at) {
+        parts.push(`link expires ${String(ref.expires_at).slice(0, 10)}`);
+      }
+      meta.textContent = parts.filter(Boolean).join(' · ');
+      li.appendChild(meta);
+
+      if (ref.status === 'pending') {
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'secondary button-small';
+        removeBtn.textContent = 'Remove';
+        removeBtn.addEventListener('click', async () => {
+          removeBtn.disabled = true;
+          setRefMessage('', '');
+          try {
+            const delRes = await apiRequest(`/vetting/me/references/${ref.id}`, {
+              method: 'DELETE',
+            });
+            if (!delRes.ok) {
+              const body = await delRes.json().catch(() => ({}));
+              setRefMessage('error', body.error || 'Unable to remove referee.');
+              removeBtn.disabled = false;
+              return;
+            }
+            setRefMessage('success', 'Referee removed.');
+            await loadMyReferences();
+          } catch (error) {
+            console.error('[Profile] remove referee error:', error);
+            setRefMessage('error', 'Network error while removing referee.');
+            removeBtn.disabled = false;
+          }
+        });
+        li.appendChild(removeBtn);
+      }
+
+      ul.appendChild(li);
+    });
+    listEl.appendChild(ul);
+  } catch (error) {
+    console.error('[Profile] loadMyReferences error:', error);
+    listEl.textContent = 'Unable to load your referees right now.';
+  }
+}
+
+function bindRefereeForm() {
+  const addForm = document.getElementById('addRefereeForm');
+  const submitBtn = document.getElementById('addRefereeButton');
+  if (!addForm) return;
+  addForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setRefMessage('', '');
+    const data = new FormData(addForm);
+    const referee_name = String(data.get('referee_name') || '').trim();
+    const referee_email = String(data.get('referee_email') || '').trim();
+    const referee_relationship = String(data.get('referee_relationship') || '').trim();
+    if (!referee_name || !referee_email) {
+      setRefMessage('error', 'Enter both your referee name and email address.');
+      return;
+    }
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await apiRequest('/vetting/me/references', {
+        method: 'POST',
+        body: {
+          referee_name,
+          referee_email,
+          ...(referee_relationship ? { referee_relationship } : {}),
+        },
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setRefMessage('error', body.error || 'Could not save referee.');
+        return;
+      }
+      addForm.reset();
+      setRefMessage('success', body.message || 'Referee saved.');
+      await loadMyReferences();
+    } catch (error) {
+      console.error('[Profile] add referee error:', error);
+      setRefMessage('error', 'Network error while saving referee.');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
 async function init() {
   await requireAuth();
   setDateBounds();
@@ -697,7 +866,13 @@ async function init() {
   await loadBuddy();
   await loadUsualAvailability();
 
-  if (!existingProfile) {
+  const inlineRefSection = document.getElementById('profileRefereeSection');
+  if (existingProfile) {
+    if (inlineRefSection) inlineRefSection.hidden = true;
+    await loadMyReferences();
+    bindRefereeForm();
+  } else {
+    if (inlineRefSection) inlineRefSection.hidden = false;
     await loadCustomFields();
     await loadTags([]);
     if (form) {

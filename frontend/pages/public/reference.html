@@ -27,36 +27,44 @@
       </nav>
     </header>
 
-    <main id="main" class="container" style="max-width: 36rem; margin: 2rem auto;">
-      <h1>Volunteer reference</h1>
-      <p id="intro">Loading reference request…</p>
-      <div id="message" role="status" aria-live="polite"></div>
+    <main id="main" class="container ref-shell">
+      <section class="staff-panel">
+        <h1>Volunteer reference</h1>
+        <p id="intro">Loading reference request...</p>
+        <div id="message" role="status" aria-live="polite"></div>
 
-      <form id="referenceForm" hidden>
-        <fieldset>
-          <legend>Is this person suitable to volunteer with animals and the public?</legend>
-          <label for="isSuitableYes">
-            <input type="radio" id="isSuitableYes" name="is_suitable" value="1" required />
-            Yes - suitable
+        <form id="referenceForm" hidden>
+          <fieldset>
+            <legend>Is this person suitable to volunteer with animals and the public?</legend>
+            <label for="isSuitableYes">
+              <input type="radio" id="isSuitableYes" name="is_suitable" value="1" required />
+              Yes, suitable
+            </label>
+            <label for="isSuitableNo">
+              <input type="radio" id="isSuitableNo" name="is_suitable" value="0" />
+              No, not suitable
+            </label>
+          </fieldset>
+          <label for="comments">
+            Comments (confidential, read by shelter staff only)
+            <textarea id="comments" name="comments" rows="5" maxlength="5000"></textarea>
           </label>
-          <label for="isSuitableNo">
-            <input type="radio" id="isSuitableNo" name="is_suitable" value="0" />
-            No - not suitable
-          </label>
-        </fieldset>
-        <label for="comments">
-          Comments (confidential - not shared with the volunteer)
-          <textarea id="comments" name="comments" rows="5" maxlength="5000"></textarea>
-        </label>
-        <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
-          <button type="submit">Submit reference</button>
-          <button type="button" id="declineButton" class="secondary">Decline to provide a reference</button>
-        </div>
-      </form>
+          <div class="ref-actions">
+            <button type="submit">Submit reference</button>
+            <button type="button" id="declineButton" class="secondary">Decline to provide a reference</button>
+          </div>
+        </form>
+      </section>
     </main>
 
-    <footer class="container">
-      <small>&copy; ShelterLink</small>
+    <footer class="site-footer">
+      <div class="container">
+        <small>&copy; <span data-footer-year>2026</span> ShelterLink</small>
+        <small>
+          <a href="/pages/privacy.html">Privacy</a>
+          · <a href="/pages/accessibility.html">Accessibility</a>
+        </small>
+      </div>
     </footer>
 
     <script type="module" src="/js/public/reference.js"></script>

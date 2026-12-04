@@ -1,5 +1,6 @@
 import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isAdminRole} from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const exportAllVolunteersButton = document.getElementById('exportAllVolunteersButton');
@@ -65,7 +66,7 @@ function clearFilters() {
 function renderLeaderboard(rows) {
   if (!leaderboardEl) return;
   if (!rows.length) {
-    leaderboardEl.innerHTML = '<p>No approved hours this year yet.</p>';
+    leaderboardEl.innerHTML = emptyStateHtml({ title: 'No approved hours this year yet. Approve hours to fill this leaderboard.', actions: [{ label: 'Approve hours', href: '/pages/admin/approve-hours.html' }] });
     return;
   }
   leaderboardEl.innerHTML = `

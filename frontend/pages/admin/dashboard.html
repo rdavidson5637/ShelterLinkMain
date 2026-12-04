@@ -11,7 +11,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="/public/manifest.webmanifest" />
-    <title>Admin dashboard - ShelterLink</title>
+    <title>Today - ShelterLink</title>
     <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
     <link rel="stylesheet" href="/public/css/custom.css" />
   </head>
@@ -29,282 +29,399 @@
     </header>
 
     <main id="main" class="container dashboard-layout">
-      <div id="installPrompt"></div>
       <aside id="admin-nav" class="sidebar-nav"></aside>
 
       <div class="dashboard-main">
-        <section class="page-lede">
-          <h1>Admin dashboard</h1>
-          <p>This week's gaps, bookings waiting on you, and training that needs a refresh.</p>
+        <header class="today-header">
+          <div>
+            <h1>Today</h1>
+            <p id="todayDateLine" class="today-date">Loading today's rota...</p>
+          </div>
+          <nav class="today-quick-links" aria-label="Quick links">
+            <a href="/pages/admin/day-sheet.html">Day sheet</a>
+            <a href="/pages/admin/week-sheet.html">Week sheet</a>
+            <a href="/pages/admin/urgent-cover.html">Urgent cover</a>
+            <a href="/pages/admin/opportunities.html">Shifts</a>
+            <a href="/pages/admin/review-applications.html">Applications</a>
+            <a href="/pages/admin/onboarding.html">Onboarding</a>
+            <a href="/pages/admin/volunteers.html">Volunteers</a>
+          </nav>
+        </header>
+
+        <section class="today-glance" id="todayGlance" aria-label="Today at a glance">
+          <div class="today-glance-item">
+            <span class="today-glance-label">On today</span>
+            <span class="today-glance-value" id="todayOnValue">-</span>
+            <span class="today-glance-note" id="todayOnNote">Loading...</span>
+          </div>
+          <div class="today-glance-item" id="todayCoverCell">
+            <span class="today-glance-label">Today's cover</span>
+            <span class="today-glance-value" id="todayCoverValue">-</span>
+            <span class="today-glance-note" id="todayCoverNote">Loading...</span>
+          </div>
+          <div class="today-glance-item" id="todayShortCell">
+            <span class="today-glance-label">Short shifts</span>
+            <span class="today-glance-value" id="todayShortValue">-</span>
+            <span class="today-glance-note" id="todayShortNote">Loading...</span>
+          </div>
+          <div class="today-glance-item" id="todayUrgentCell">
+            <span class="today-glance-label">Urgent</span>
+            <span class="today-glance-value" id="todayUrgentValue">-</span>
+            <span class="today-glance-note" id="todayUrgentNote">Loading...</span>
+          </div>
         </section>
+
+        <div class="today-board">
+          <section
+            id="todayRosterSection"
+            class="staff-panel today-panel"
+            aria-labelledby="todayRosterHeading"
+          >
+            <header class="today-panel-header">
+              <div>
+                <h2 id="todayRosterHeading">Who is on today</h2>
+                <p id="todayRosterSummary">Loading today's shifts...</p>
+              </div>
+              <a class="text-link" id="todayDaySheetLink" href="/pages/admin/day-sheet.html">Print day sheet</a>
+            </header>
+            <div id="todayRosterBody" class="today-panel-body" aria-live="polite">
+              <p class="today-empty">Loading today's rota...</p>
+            </div>
+          </section>
+
+          <div class="today-attention">
+            <section
+              id="todayUrgentSection"
+              class="staff-panel today-panel"
+              aria-labelledby="todayUrgentHeading"
+            >
+              <header class="today-panel-header">
+                <div>
+                  <h2 id="todayUrgentHeading">What is urgent</h2>
+                  <p id="todayUrgentSummary">Checking urgent items...</p>
+                </div>
+                <a class="text-link" href="/pages/admin/urgent-cover.html">Post urgent cover</a>
+              </header>
+              <div id="todayUrgentBody" class="today-panel-body" aria-live="polite">
+                <p class="today-empty">Loading...</p>
+              </div>
+            </section>
+
+            <section
+              id="todayShortSection"
+              class="staff-panel today-panel"
+              aria-labelledby="todayShortHeading"
+            >
+              <header class="today-panel-header">
+                <div>
+                  <h2 id="todayShortHeading">Short shifts</h2>
+                  <p id="todayShortSummary">Checking shift cover...</p>
+                </div>
+                <a class="text-link" id="todayShortWeekLink" href="/pages/admin/week-sheet.html">Week sheet</a>
+              </header>
+              <div id="todayShortBody" class="today-panel-body" aria-live="polite">
+                <p class="today-empty">Loading...</p>
+              </div>
+            </section>
+          </div>
+        </div>
 
         <section
-          id="thisWeekSection"
-          class="this-week"
-          aria-labelledby="thisWeekHeading"
+          id="todayHeatmapSection"
+          class="staff-panel today-panel today-heatmap-panel"
+          aria-labelledby="todayHeatmapHeading"
         >
-          <header class="this-week-header">
+          <header class="today-panel-header">
             <div>
-              <h2 id="thisWeekHeading">This week</h2>
-              <p id="thisWeekSummary">Loading this week's actions…</p>
+              <h2 id="todayHeatmapHeading">This week's cover</h2>
+              <p id="todayHeatmapSummary">Loading week cover...</p>
             </div>
-            <a class="text-link" href="/pages/admin/week-sheet.html">Open week sheet</a>
+            <div class="today-panel-links">
+              <a class="text-link" id="todayHeatmapWeekLink" href="/pages/admin/week-sheet.html">Open week sheet</a>
+              <a class="text-link" id="todayHeatmapNextWeekLink" href="/pages/admin/week-sheet.html">Next week</a>
+            </div>
           </header>
-          <div id="thisWeekBody" class="this-week-body">
-            <p>Loading…</p>
+          <div id="todayHeatmapBody" class="today-heatmap-body" aria-live="polite">
+            <p class="today-empty">Loading week heat map...</p>
           </div>
         </section>
 
-        <section
-          id="milestonesSection"
-          class="this-week"
-          aria-labelledby="milestonesHeading"
-        >
-          <header class="this-week-header">
-            <div>
-              <h2 id="milestonesHeading">Volunteer milestones</h2>
-              <p id="milestonesSummary">Loading milestones…</p>
-            </div>
-            <a class="text-link" href="/pages/admin/volunteers.html">Open volunteers</a>
-          </header>
-          <div id="milestonesBody" class="this-week-body">
-            <p>Loading…</p>
-          </div>
-        </section>
+        <details class="today-more" id="moreOverview">
+          <summary class="today-more-summary">
+            More shelter overview (weekly actions, milestones, totals, recent activity and exports)
+          </summary>
+          <div class="today-more-body">
+            <section
+              id="thisWeekSection"
+              class="this-week"
+              aria-labelledby="thisWeekHeading"
+            >
+              <header class="this-week-header">
+                <div>
+                  <h2 id="thisWeekHeading">This week</h2>
+                  <p id="thisWeekSummary">Loading this week's actions...</p>
+                </div>
+                <a class="text-link" href="/pages/admin/week-sheet.html">Open week sheet</a>
+              </header>
+              <div id="thisWeekBody" class="this-week-body">
+                <p>Loading...</p>
+              </div>
+            </section>
 
-        <section
-          data-admin-only
-          id="setupChecklistSection"
-          class="setup-checklist"
-          aria-labelledby="setupChecklistHeading"
-          hidden
-        >
-          <header class="setup-checklist-header">
-            <div>
-              <h2 id="setupChecklistHeading">Shelter setup</h2>
-              <p id="setupChecklistSummary">Loading setup progress…</p>
-            </div>
-            <button type="button" id="setupChecklistDismiss" class="secondary" hidden>
-              Dismiss checklist
-            </button>
-          </header>
-          <ul class="action-list" id="setupChecklistList"></ul>
-        </section>
+            <section
+              id="milestonesSection"
+              class="this-week"
+              aria-labelledby="milestonesHeading"
+            >
+              <header class="this-week-header">
+                <div>
+                  <h2 id="milestonesHeading">Volunteer milestones</h2>
+                  <p id="milestonesSummary">Loading milestones...</p>
+                </div>
+                <a class="text-link" href="/pages/admin/volunteers.html">Open volunteers</a>
+              </header>
+              <div id="milestonesBody" class="this-week-body">
+                <p>Loading...</p>
+              </div>
+            </section>
 
-        <section class="metric-strip" id="statsGrid" aria-label="Shelter totals">
-          <div class="metric-item">
-            <span class="metric-label">Total volunteers</span>
-            <span class="metric-value" id="totalVolunteers">-</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Approved volunteers</span>
-            <span class="metric-value" id="approvedVolunteers">-</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Pending applications</span>
-            <span class="metric-value" id="pendingApplications">-</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Active opportunities</span>
-            <span class="metric-value" id="activeOpportunities">-</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Hours this month</span>
-            <span class="metric-value" id="hoursThisMonth">-</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Hours all time</span>
-            <span class="metric-value" id="totalHoursAllTime">-</span>
-          </div>
-        </section>
+            <section
+              data-admin-only
+              id="setupChecklistSection"
+              class="setup-checklist"
+              aria-labelledby="setupChecklistHeading"
+              hidden
+            >
+              <header class="setup-checklist-header">
+                <div>
+                  <h2 id="setupChecklistHeading">Shelter setup</h2>
+                  <p id="setupChecklistSummary">Loading setup progress...</p>
+                </div>
+                <button type="button" id="setupChecklistDismiss" class="secondary" hidden>
+                  Dismiss checklist
+                </button>
+              </header>
+              <ul class="action-list" id="setupChecklistList"></ul>
+            </section>
 
-        <section class="staff-stack">
-          <div class="staff-panel">
-            <h2>Recent applications</h2>
-            <div class="table-wrapper staff-dense">
-              <table>
-                <caption>Recent applications</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Volunteer</th>
-                    <th scope="col">Opportunity</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody id="recentApplicationsTable">
-                  <tr><td colspan="4">Loading...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div class="staff-panel">
-            <h2>Recent hour submissions</h2>
-            <div class="table-wrapper staff-dense">
-              <table>
-                <caption>Recent hour submissions</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Volunteer</th>
-                    <th scope="col">Opportunity</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Hours</th>
-                  </tr>
-                </thead>
-                <tbody id="recentHoursTable">
-                  <tr><td colspan="4">Loading...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
+            <section class="metric-strip" id="statsGrid" aria-label="Shelter totals">
+              <div class="metric-item">
+                <span class="metric-label">Total volunteers</span>
+                <span class="metric-value" id="totalVolunteers">-</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Approved volunteers</span>
+                <span class="metric-value" id="approvedVolunteers">-</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Pending applications</span>
+                <span class="metric-value" id="pendingApplications">-</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Active opportunities</span>
+                <span class="metric-value" id="activeOpportunities">-</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Hours this month</span>
+                <span class="metric-value" id="hoursThisMonth">-</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Hours all time</span>
+                <span class="metric-value" id="totalHoursAllTime">-</span>
+              </div>
+            </section>
 
-        <section data-admin-only class="staff-panel">
-          <h2>Export reports</h2>
-          <div class="export-actions">
-            <button id="exportVolunteersButton" type="button">Export all volunteers</button>
-            <button id="exportHoursButton" type="button" class="secondary">Export all hours</button>
-          </div>
-          <div class="date-range-row">
-            <label for="hoursExportStartDate">
-              Start date
-              <input type="date" id="hoursExportStartDate" name="hoursExportStartDate" />
-            </label>
-            <label for="hoursExportEndDate">
-              End date
-              <input type="date" id="hoursExportEndDate" name="hoursExportEndDate" />
-            </label>
-          </div>
-        </section>
+            <section class="staff-stack">
+              <div class="staff-panel">
+                <h2>Recent applications</h2>
+                <div class="table-wrapper staff-dense">
+                  <table>
+                    <caption>Recent applications</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Volunteer</th>
+                        <th scope="col">Opportunity</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody id="recentApplicationsTable">
+                      <tr><td colspan="4">Loading...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="staff-panel">
+                <h2>Recent hour submissions</h2>
+                <div class="table-wrapper staff-dense">
+                  <table>
+                    <caption>Recent hour submissions</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Volunteer</th>
+                        <th scope="col">Opportunity</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Hours</th>
+                      </tr>
+                    </thead>
+                    <tbody id="recentHoursTable">
+                      <tr><td colspan="4">Loading...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
 
-        <section aria-labelledby="expiringChecksHeading">
-          <h2 id="expiringChecksHeading">Checks expiring in the next 60 days</h2>
-          <p><a href="/pages/admin/expiry-dashboard.html">Open the 30-day expiry list</a> for checks, documents, and qualifications, with optional email reminders.</p>
-          <div id="expiringChecks"><p>Loading...</p></div>
-        </section>
+            <section data-admin-only class="staff-panel">
+              <h2>Export reports</h2>
+              <div class="export-actions">
+                <button id="exportVolunteersButton" type="button">Export all volunteers</button>
+                <button id="exportHoursButton" type="button" class="secondary">Export all hours</button>
+              </div>
+              <div class="date-range-row">
+                <label for="hoursExportStartDate">
+                  Start date
+                  <input type="date" id="hoursExportStartDate" name="hoursExportStartDate" />
+                </label>
+                <label for="hoursExportEndDate">
+                  End date
+                  <input type="date" id="hoursExportEndDate" name="hoursExportEndDate" />
+                </label>
+              </div>
+            </section>
 
-        <section>
-          <h2>What to do next</h2>
-          <ul class="action-list" id="quickActions">
-            <li>
-              <a href="/pages/admin/day-sheet.html">
-                <span>
-                  <strong>Today's day sheet</strong>
-                  Who is on, and which animals need cover.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/sign-in-sheet.html">
-                <span>
-                  <strong>Sign-in sheet</strong>
-                  Paper time in, time out, and signature when the kiosk is unavailable.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/week-sheet.html">
-                <span>
-                  <strong>This week sheet</strong>
-                  Scan the week ahead for gaps.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/staff-guide.html">
-                <span>
-                  <strong>Morning staff guide</strong>
-                  Checklist for opening the sanctuary.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/opportunities.html">
-                <span>
-                  <strong>Manage shifts</strong>
-                  Edit, close, or review openings.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/create-opportunity.html">
-                <span>
-                  <strong>Create opportunity</strong>
-                  Publish a new shift.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/review-applications.html">
-                <span>
-                  <strong>Review applications</strong>
-                  Approve or reject pending bookings.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/approve-hours.html">
-                <span>
-                  <strong>Approve hours</strong>
-                  Clear logged time waiting on staff.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/approve-mileage.html">
-                <span>
-                  <strong>Approve mileage</strong>
-                  Travel claims waiting on a decision.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li>
-              <a href="/pages/admin/volunteers.html">
-                <span>
-                  <strong>Volunteer directory</strong>
-                  Profiles, hours, and approvals.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li data-admin-only>
-              <a href="/pages/admin/reports.html">
-                <span>
-                  <strong>Reports</strong>
-                  CSV exports and impact totals.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li data-admin-only>
-              <a href="/pages/admin/audit-log.html">
-                <span>
-                  <strong>Audit log</strong>
-                  Who changed what, and when.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-            <li data-admin-only>
-              <a href="/pages/admin/privacy.html">
-                <span>
-                  <strong>Privacy and GDPR</strong>
-                  Export or erase volunteer data.
-                </span>
-                <span class="choice-arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-          </ul>
-        </section>
+            <section aria-labelledby="expiringChecksHeading">
+              <h2 id="expiringChecksHeading">Checks expiring in the next 60 days</h2>
+              <p><a href="/pages/admin/expiry-dashboard.html">Open the 30-day expiry list</a> for checks, documents, and qualifications, with optional email reminders.</p>
+              <div id="expiringChecks"><p>Loading...</p></div>
+            </section>
+
+            <section>
+              <h2>What to do next</h2>
+              <ul class="action-list" id="quickActions">
+                <li>
+                  <a href="/pages/admin/day-sheet.html">
+                    <span>
+                      <strong>Today's day sheet</strong>
+                      Who is on, and which animals need cover.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/sign-in-sheet.html">
+                    <span>
+                      <strong>Sign-in sheet</strong>
+                      Paper time in, time out, and signature when the kiosk is unavailable.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/week-sheet.html">
+                    <span>
+                      <strong>This week sheet</strong>
+                      Scan the week ahead for gaps.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/staff-guide.html">
+                    <span>
+                      <strong>Morning staff guide</strong>
+                      Checklist for opening the sanctuary.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/opportunities.html">
+                    <span>
+                      <strong>Manage shifts</strong>
+                      Edit, close, or review openings.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/create-opportunity.html">
+                    <span>
+                      <strong>Create opportunity</strong>
+                      Publish a new shift.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/review-applications.html">
+                    <span>
+                      <strong>Review applications</strong>
+                      Approve or reject pending bookings.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/approve-hours.html">
+                    <span>
+                      <strong>Approve hours</strong>
+                      Clear logged time waiting on staff.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/approve-mileage.html">
+                    <span>
+                      <strong>Approve mileage</strong>
+                      Travel claims waiting on a decision.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="/pages/admin/volunteers.html">
+                    <span>
+                      <strong>Volunteer directory</strong>
+                      Profiles, hours, and approvals.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li data-admin-only>
+                  <a href="/pages/admin/reports.html">
+                    <span>
+                      <strong>Reports</strong>
+                      CSV exports and impact totals.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li data-admin-only>
+                  <a href="/pages/admin/audit-log.html">
+                    <span>
+                      <strong>Audit log</strong>
+                      Who changed what, and when.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+                <li data-admin-only>
+                  <a href="/pages/admin/privacy.html">
+                    <span>
+                      <strong>Privacy and GDPR</strong>
+                      Export or erase volunteer data.
+                    </span>
+                    <span class="choice-arrow" aria-hidden="true">→</span>
+                  </a>
+                </li>
+              </ul>
+            </section>
+          </div>
+        </details>
+
+        <div id="installPrompt"></div>
       </div>
     </main>
 

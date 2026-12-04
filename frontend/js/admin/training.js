@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isAdminRole } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const form = document.getElementById('moduleForm');
 const formTitle = document.getElementById('formTitle');
@@ -164,7 +165,7 @@ async function loadModuleForEdit(id) {
 function renderTable() {
   if (!tableBody) return;
   if (!modules.length) {
-    tableBody.innerHTML = '<tr><td colspan="7">No training modules yet.</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="7">${emptyStateHtml({ title: 'No training modules yet. Add your first module.', actions: [{ label: 'Add a module', href: '#moduleForm' }] })}</td></tr>`;
     return;
   }
   tableBody.innerHTML = '';
@@ -293,7 +294,7 @@ logoutButton?.addEventListener('click', () => logout());
   requireAuth();
   const user = await checkAuth();
   if (!user || !isAdminRole(user.role)) {
-    window.location.href = '/pages/login.html';
+    window.location.href = '/login.html';
     return;
   }
   resetForm();

@@ -10,10 +10,14 @@
  *   node scripts/setup-db.js            # schema + sample data (default)
  *   node scripts/setup-db.js --no-seed  # schema only, empty database
  *   node scripts/setup-db.js --seed     # explicit schema + sample data
+ *   DEMO_MODE=true node scripts/setup-db.js --demo
+ *                                       # schema + Crosskennan Demo Shelter
+ *                                       # (refuses on live prod or real accounts)
  *
  * or via npm:
  *   npm run db:setup      # schema only
  *   npm run db:reset      # schema + sample data (fresh start)
+ *   DEMO_MODE=true npm run db:demo  # schema + seeded demo shelter (SL-NEXT-10)
  *
  * schema.pg.sql DROPs and recreates every table — this destroys all data.
  * When NODE_ENV=production the script refuses to run without --force, and
@@ -26,23 +30,17 @@ const path = require('path');
 require('dotenv').config();
 const { pgPool, closePool } = require('../config/database');
 const { applySql } = require('./applySql');
+const { resolveSetupMode, assertOnlyFictionalData } = require('../utils/demoMode');
+const { loadDemoSeedSql } = require('../utils/demoReset');
 
 const args = process.argv.slice(2);
-const isProduction = process.env.NODE_ENV === 'production';
-const forced = args.includes('--force');
-const withSeed =
-  !isProduction && (args.includes('--seed') || !args.includes('--no-seed'));
-
-if (isProduction && !forced) {
-  console.error('\n✗ Refusing to run in production: this DROPs every table.');
-  console.error('  For a first-time production build this is expected — re-run with --force.');
-  console.error('  To upgrade an existing production database without data loss: npm run migrate');
+const mode = resolveSetupMode({ args, env: process.env });
+if (!mode.ok) {
+  console.error(`\n✗ ${mode.error}`);
   process.exit(1);
 }
-if (isProduction && (args.includes('--seed'))) {
-  console.error('\n✗ Refusing to load demo/sample data in production (--seed ignored in prod).');
-  process.exit(1);
-}
+const withSeed = mode.withSeed;
+const isDemo = mode.demo;
 
 function describeTarget() {
   if (process.env.DATABASE_URL) {
@@ -69,7 +67,7 @@ function loadSql(file) {
 async function run() {
   console.log('ShelterLink database setup');
   console.log(`  Target: ${describeTarget()}`);
-  console.log(`  Mode:   ${withSeed ? 'schema + sample data' : 'schema only'}`);
+  console.log(`  Mode:   ${isDemo ? 'schema + Crosskennan Demo Shelter' : withSeed ? 'schema + sample data' : 'schema only'}`);
 
   try {
     await pgPool.query('SELECT 1');
@@ -81,6 +79,9 @@ async function run() {
   }
 
   try {
+    if (isDemo) {
+      await assertOnlyFictionalData(pgPool);
+    }
     console.log('\n→ Building schema...');
     await pgPool.query(loadSql('schema.pg.sql'));
     console.log('  ✓ Tables created.');
@@ -114,6 +115,14 @@ async function run() {
     await applySql(pgPool, loadSql('057_tenant_hot_path_indexes.pg.sql'));
     await applySql(pgPool, loadSql('058_shelter_closures.pg.sql'));
     await applySql(pgPool, loadSql('061_induction_checklist.pg.sql'));
+    // SL-FIX-14: app/platform roles. config/database.js does
+    // SET LOCAL ROLE shelterlink_app / shelterlink_platform on every query
+    // (and testConnection() does it at boot), so a fresh install must create
+    // them. 062 is already applied by migrate.js; applySql ignores the
+    // duplicate CREATE ROLE (42710), so setup-then-migrate and re-running
+    // db:reset are both safe. Runs after 033 so the platform_unscoped
+    // policies land on the RLS tables, in the same order migrate.js uses.
+    await applySql(pgPool, loadSql('062_app_roles_no_bypass.pg.sql'));
     await applySql(pgPool, loadSql('062_shelter_resources.pg.sql'));
     await applySql(pgPool, loadSql('063_volunteer_milestones.pg.sql'));
     await applySql(pgPool, loadSql('065_volunteer_buddies.pg.sql'));
@@ -126,6 +135,7 @@ async function run() {
     await applySql(pgPool, loadSql('073_shelter_wishlist.pg.sql'));
     await applySql(pgPool, loadSql('074_shelter_events.pg.sql'));
     await applySql(pgPool, loadSql('075_recurring_shift_patterns.pg.sql'));
+    await applySql(pgPool, loadSql('076_volunteer_reference_nominations.pg.sql'));
     await applySql(pgPool, loadSql('077_foster_homes.pg.sql'));
     await applySql(pgPool, loadSql('078_volunteer_feedback_checkins.pg.sql'));
     console.log('  ✓ Shelter tenancy applied.');
@@ -134,7 +144,13 @@ async function run() {
     await applySql(pgPool, loadSql('040_shelter_applications_pending_unique.pg.sql'));
     console.log('  ✓ Shelter application indexes applied.');
 
-    if (withSeed) {
+    if (isDemo) {
+      console.log('→ Loading Crosskennan Demo Shelter data...');
+      await pgPool.query(loadDemoSeedSql());
+      console.log('  ✓ Demo shelter seeded (12 open shifts, 6 demo volunteers, 2 short shifts).');
+      console.log('\n  Demo accounts are documented at the top of database/demo-seed.pg.sql.');
+      console.log('  Start in demo mode with:  DEMO_MODE=true npm run dev');
+    } else if (withSeed) {
       console.log('\n  Seeded logins are documented at the top of database/seed.pg.sql.');
     }
 

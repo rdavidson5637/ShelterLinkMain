@@ -119,6 +119,19 @@ function buildFosterPayload(source = {}) {
   };
 }
 
+function buildOnboardingNudgePayload(source = {}) {
+  const stageLabel = truncate(source.stageLabel || source.stage_label || 'Onboarding', 60);
+  const nextStep = truncate(source.nextStep || source.next_step || 'Check your next onboarding step.', 140);
+  const userId = source.userId || source.user_id || '';
+  return {
+    title: `Onboarding reminder: ${stageLabel}`,
+    body: nextStep,
+    url: sameOriginPath(source.url || '/pages/volunteer/dashboard.html'),
+    type: 'onboarding_nudge',
+    tag: `onboarding-nudge-${userId}`,
+  };
+}
+
 module.exports = {
   truncate,
   threadUrl,
@@ -128,4 +141,5 @@ module.exports = {
   buildFosterPayload,
   buildWaitlistOfferPayload,
   buildTrainingRefresherPayload,
+  buildOnboardingNudgePayload,
 };

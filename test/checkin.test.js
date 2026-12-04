@@ -104,6 +104,7 @@ test('check-out creates verified hours with rounded duration', async () => {
     }
     if (/INSERT INTO volunteer_hours/i.test(sql)) {
       assert.strictEqual(params[4], 1, 'verified_by_checkin flag');
+      assert.match(sql, /VALUES \(\?, \?, \?, \?, 1, \?\)/, 'check-in hours are approved automatically');
       assert.strictEqual(params[3], 2.25);
       return [{ insertId: 99 }];
     }

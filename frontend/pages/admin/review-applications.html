@@ -88,6 +88,7 @@
                 <th scope="col">Opportunity</th>
                 <th scope="col">Applied</th>
                 <th scope="col">Status</th>
+                <th scope="col">References</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
@@ -98,6 +99,41 @@
       </section>
       </div>
     </main>
+
+    <!-- References Modal -->
+    <dialog id="referencesModal" aria-labelledby="references-modal-title">
+      <article>
+        <header>
+          <strong id="references-modal-title">Volunteer references</strong>
+          <button type="button" aria-label="Close" id="closeReferencesModalButton" class="close"></button>
+        </header>
+        <p id="referencesModalSubtitle" class="ref-meta"></p>
+        <div id="referencesModalMessage" role="status" aria-live="polite"></div>
+        <div id="referencesModalList"></div>
+        <details id="referencesAddDetails" class="ref-add-details">
+          <summary>Request a reference from another referee</summary>
+          <form id="applicationReferenceForm" class="ref-form">
+            <label for="appRefName">
+              Referee name
+              <input type="text" id="appRefName" name="referee_name" maxlength="200" required />
+            </label>
+            <label for="appRefEmail">
+              Referee email
+              <input type="email" id="appRefEmail" name="referee_email" maxlength="254" required />
+            </label>
+            <label for="appRefRelationship">
+              Relationship (optional)
+              <input type="text" id="appRefRelationship" name="referee_relationship" maxlength="200" placeholder="e.g. former manager" />
+            </label>
+            <p class="ref-meta">Sends an email with a 14-day link when you submit.</p>
+            <button type="submit" id="appRefSubmitButton" class="button-small">Send reference request</button>
+          </form>
+        </details>
+        <footer style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+          <button type="button" id="closeReferencesModalFooterButton" class="secondary button-secondary">Close</button>
+        </footer>
+      </article>
+    </dialog>
 
     <!-- Reject Notes Modal -->
     <dialog id="notesModal" aria-labelledby="reject-modal-title">

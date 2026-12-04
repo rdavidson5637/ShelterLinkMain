@@ -2,7 +2,7 @@ const Application = require('../models/Application');
 const VolunteerProfile = require('../models/VolunteerProfile');
 const Opportunity = require('../models/Opportunity');
 const User = require('../models/User');
-const VolunteerHours = require('../models/VolunteerHours');
+const { recordCheckoutHours } = require('../utils/checkinHours');
 const Qualification = require('../models/Qualification');
 const Waiver = require('../models/Waiver');
 const SwapRequest = require('../models/SwapRequest');
@@ -28,6 +28,7 @@ const waitlistOffers = require('../utils/waitlistOffers');
 const { isStaffOrAdmin } = require('../middleware/auth');
 const { isTestOrE2EOpportunity } = require('../utils/testOpportunityGuard');
 const { markClosedShifts } = require('./closureController');
+const { isDemoMode } = require('../utils/demoMode');
 
 function ensureAuthenticated(req, res) {
   if (!req.session || !req.session.userId) {
@@ -319,7 +320,13 @@ async function getAllApplications(req, res) {
     }
 
     const applications = await Application.findAll(filters);
-    return res.status(200).json(applications);
+    const userIds = applications.map((app) => app.user_id).filter(Boolean);
+    const refsByUser = await Vetting.listReferencesForUsers(userIds, { includeComments: true });
+    const enriched = applications.map((app) => ({
+      ...app,
+      references: refsByUser.get(Number(app.user_id)) || [],
+    }));
+    return res.status(200).json(enriched);
   } catch (error) {
     console.error('[Application] getAllApplications error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });
@@ -648,9 +655,14 @@ async function markNoShowContacted(req, res) {
 function isWithinCheckInWindow(opportunityStart, now = new Date()) {
   const start = new Date(opportunityStart);
   if (Number.isNaN(start.getTime())) return false;
-  const windowStart = new Date(start.getTime() - 60 * 60 * 1000);
   const endOfDay = new Date(start);
   endOfDay.setHours(23, 59, 59, 999);
+  if (isDemoMode()) {
+    const startOfDay = new Date(start);
+    startOfDay.setHours(0, 0, 0, 0);
+    return now >= startOfDay && now <= endOfDay;
+  }
+  const windowStart = new Date(start.getTime() - 60 * 60 * 1000);
   return now >= windowStart && now <= endOfDay;
 }
 
@@ -730,22 +742,7 @@ async function checkOutApplication(req, res) {
       return res.status(400).json({ error: 'Unable to check out' });
     }
 
-    const inAt = new Date(updated.checked_in_at);
-    const outAt = new Date(updated.checked_out_at);
-    const rawHours = (outAt.getTime() - inAt.getTime()) / (1000 * 60 * 60);
-    const hours = Application.roundHoursToQuarter(Math.max(rawHours, 0));
-    const date = String(updated.opportunity_start_date || updated.checked_in_at).slice(0, 10);
-
-    let hoursRecord = null;
-    if (hours > 0) {
-      hoursRecord = await VolunteerHours.create(
-        userId,
-        updated.opportunity_id,
-        date,
-        hours,
-        { verified_by_checkin: true }
-      );
-    }
+    const hoursRecord = await recordCheckoutHours({ ...updated, user_id: updated.user_id ?? userId });
 
     return res.status(200).json({ application: updated, hours: hoursRecord });
   } catch (error) {

@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const DEFAULT_DAYS = 2;
 const MAX_DAYS = 60;
@@ -126,7 +127,7 @@ async function load(days) {
     : 'Animals on site';
   body.replaceChildren();
   if (!animals.length) {
-    body.innerHTML = `<tr><td colspan="7">No animals on site. Add animals on the <a href="/pages/admin/animals.html">animals page</a>.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7">${emptyStateHtml({ title: 'No animals on site. Add your first animal to track their care.', actions: [{ label: 'Add an animal', href: '/pages/admin/animals.html#animalForm' }] })}</td></tr>`;
     return;
   }
   animals.forEach((row) => body.appendChild(renderRow(row)));

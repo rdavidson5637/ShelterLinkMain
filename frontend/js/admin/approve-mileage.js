@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { formatDateOnly } from '../utils/dateFormat.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const claimsBody = document.getElementById('claimsBody');
@@ -29,7 +30,7 @@ async function loadPending() {
   }
   const claims = await res.json();
   if (!claims.length) {
-    claimsBody.innerHTML = '<tr><td colspan="5">No pending mileage claims.</td></tr>';
+    claimsBody.innerHTML = `<tr><td colspan="5">${emptyStateHtml({ title: 'No mileage claims waiting. New claims appear here when volunteers submit them.', actions: [{ label: 'Back to Today', href: '/pages/admin/dashboard.html' }] })}</td></tr>`;
     return;
   }
   claimsBody.replaceChildren();

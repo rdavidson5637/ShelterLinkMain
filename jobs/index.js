@@ -15,6 +15,8 @@ const { runBackgroundCheckExpiry } = require('./backgroundCheckExpiry');
 const { runResetTokenCleanup } = require('./resetTokenCleanup');
 const { runWeeklyDigest } = require('./weeklyDigest');
 const { runRecurringShiftPatterns } = require('./recurringShiftPatterns');
+const { JOB_NAME: DEMO_RESET_JOB, runDemoReset } = require('./demoReset');
+const { isDemoMode } = require('../utils/demoMode');
 const { forEachShelter } = require('../middleware/shelter');
 
 // Suspended shelters get no reminders, digests or other email and push.
@@ -66,6 +68,10 @@ function registerAllJobs() {
   scheduler.registerJob('recurringShiftPatterns', '10 2 * * *', () =>
     forEachShelter(() => runRecurringShiftPatterns())
   );
+  // Demo instances only: refresh demo shifts nightly in the 03:xx hour shelter time.
+  if (isDemoMode()) {
+    scheduler.registerJob(DEMO_RESET_JOB, '15 * * * *', () => runDemoReset());
+  }
 }
 
 module.exports = {

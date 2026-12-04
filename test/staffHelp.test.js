@@ -106,12 +106,12 @@ test('relevant staff screens link to the matching how-to', () => {
 });
 
 test('admin nav includes Staff help for staff and admin', async () => {
-  const { ADMIN_INSIGHT, filterNavForRole } = await import('../frontend/js/components/navConfig.js');
-  const help = ADMIN_INSIGHT.find((i) => i.id === 'staff-help');
+  const { ADMIN_NAV_ITEMS, filterNavForRole } = await import('../frontend/js/components/navConfig.js');
+  const help = ADMIN_NAV_ITEMS.find((i) => i.id === 'staff-help');
   assert.ok(help);
   assert.equal(help.href, '/pages/admin/help/index.html');
-  assert.ok(filterNavForRole(ADMIN_INSIGHT, 'staff').some((i) => i.id === 'staff-help'));
-  assert.ok(filterNavForRole(ADMIN_INSIGHT, 'admin').some((i) => i.id === 'staff-help'));
+  assert.ok(filterNavForRole(ADMIN_NAV_ITEMS, 'staff').some((i) => i.id === 'staff-help'));
+  assert.ok(filterNavForRole(ADMIN_NAV_ITEMS, 'admin').some((i) => i.id === 'staff-help'));
 });
 
 test('staff-help CSS uses tokens and ruled steps, not card grids', () => {

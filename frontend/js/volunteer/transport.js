@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const openLegsList = document.getElementById('openLegsList');
@@ -47,7 +48,7 @@ async function loadOpenLegs() {
   const data = await res.json();
   const legs = data.legs || [];
   if (!legs.length) {
-    openLegsList.innerHTML = '<p>No open transport legs right now.</p>';
+    openLegsList.innerHTML = emptyStateHtml({ title: 'No open transport legs right now. Find a shift in the meantime.', actions: [{ label: 'Find shifts', href: '/pages/volunteer/browse-shifts.html' }] });
     return;
   }
   openLegsList.innerHTML = '';

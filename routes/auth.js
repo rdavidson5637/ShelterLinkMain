@@ -18,12 +18,20 @@ const { validateBody, boundedParam } = require('../middleware/validate');
 const { bodies } = require('../validation/bodies');
 const inviteController = require('../controllers/inviteController');
 const sessionsController = require('../controllers/sessionsController');
+const { isDemoMode } = require('../utils/demoMode');
 
 const router = express.Router();
 router.param('token', boundedParam('token', 128));
 
 function adminRegistrationEnabled(req, res, next) {
   if (process.env.NODE_ENV === 'production' || process.env.ALLOW_ADMIN_REGISTRATION !== 'true') {
+    return res.status(404).json({ error: 'API endpoint not found' });
+  }
+  return next();
+}
+
+function demoModeEnabled(req, res, next) {
+  if (!isDemoMode()) {
     return res.status(404).json({ error: 'API endpoint not found' });
   }
   return next();
@@ -38,6 +46,7 @@ router.post(
 );
 router.post('/register-admin', adminRegistrationEnabled, validateBody(bodies.registerAdmin), authController.registerAdmin);
 router.post('/login', loginAccountLimiter, loginLimiter, validateBody(bodies.login), authController.login);
+router.post('/demo-login', demoModeEnabled, loginLimiter, validateBody(bodies.demoLogin), authController.demoLogin);
 
 // Two-factor sign-in (SL-NEXT-06). verify runs between password and session,
 // so it is not behind isAuthenticated; the other four are for signed-in staff/admin.
@@ -62,6 +71,7 @@ router.post(
 router.post('/logout', validateBody(bodies.empty), authController.logout);
 router.post('/logout-all', isAuthenticated, validateBody(bodies.empty), authController.logoutAll);
 router.get('/me', isAuthenticated, authController.getCurrentUser);
+router.get('/session', authController.getSessionStatus);
 
 // Signed-in devices (SL-LATER-33). Own sessions only; ids are opaque handles.
 router.get('/sessions', isAuthenticated, sessionsController.listSessions);

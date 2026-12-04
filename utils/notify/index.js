@@ -26,6 +26,7 @@ const {
   buildUrgentPayload,
   buildWaitlistOfferPayload,
   buildTrainingRefresherPayload,
+  buildOnboardingNudgePayload,
 } = require('../pushPayloads');
 const { getSmsProvider } = require('./smsProvider');
 const { rowInQuietHours } = require('../quietHours');
@@ -185,6 +186,9 @@ async function notifyUrgentCover({
         opportunityTitle: opportunity.title,
         whenLabel,
         location: opportunity.location,
+        placesNeeded: opportunity.placesNeeded,
+        qualificationNames: opportunity.qualificationNames,
+        summaryLine: opportunity.summaryLine,
       });
       email.sent += 1;
     } catch (emailError) {
@@ -203,6 +207,7 @@ async function notifyUrgentCover({
         whenLabel,
         location: opportunity.location,
         opportunityId: Number(opportunity.id) || undefined,
+        ...(opportunity.url ? { url: opportunity.url } : {}),
       }),
       'urgent'
     );
@@ -334,6 +339,66 @@ async function notifyTrainingRefresher(row, details = {}, options = {}) {
   return result;
 }
 
+/**
+ * Staff-triggered onboarding pipeline nudge (SL-NEXT-16).
+ * Email and web push only; SMS stays disabled.
+ *
+ * @param {object} recipient { user_id, email, first_name }
+ * @param {object} details { stageLabel, nextStep, link, targetPath, forVolunteerName? }
+ */
+async function notifyOnboardingNudge(recipient, details = {}) {
+  const emailOn = isEmailConfigured();
+  const result = {
+    email: emptyResult({ configured: emailOn }),
+    push: emptyResult(),
+    sms: emptyResult(),
+    delivered: false,
+  };
+
+  if (emailOn) {
+    if (!recipient || !recipient.email) {
+      result.email.failed = 1;
+      result.email.reason = 'missing_email';
+    } else {
+      try {
+        await emailService().sendOnboardingNudge(recipient.email, {
+          recipientName: recipient.first_name || 'there',
+          stageLabel: details.stageLabel,
+          nextStep: details.nextStep,
+          link: details.link,
+          forVolunteerName: details.forVolunteerName || null,
+        });
+        result.email.sent = 1;
+      } catch (emailError) {
+        result.email.failed = 1;
+        result.email.reason = 'send_failed';
+        console.error('[notify] onboarding nudge email failed:', emailError.message);
+      }
+    }
+  } else {
+    result.email.skipped = 1;
+  }
+
+  if (recipient && recipient.user_id) {
+    result.push = await sendPush(
+      [recipient.user_id],
+      buildOnboardingNudgePayload({
+        userId: recipient.user_id,
+        stageLabel: details.stageLabel,
+        nextStep: details.nextStep,
+        url: details.targetPath || '/pages/volunteer/dashboard.html',
+      }),
+      'reminders'
+    );
+    result.sms = await sendSms([recipient.user_id]);
+  } else {
+    result.sms = await sendSms([]);
+  }
+
+  result.delivered = result.email.sent > 0 || result.push.sent > 0;
+  return result;
+}
+
 module.exports = {
   CHANNELS,
   channelStatus,
@@ -341,4 +406,5 @@ module.exports = {
   notifyUrgentCover,
   notifyWaitlistSeatOffer,
   notifyTrainingRefresher,
+  notifyOnboardingNudge,
 };

@@ -1,4 +1,8 @@
 import { withShelterQuery } from './shelterSlug.js';
+import {
+  resolveHeroPhotoState,
+  buildTryInFiveGuide,
+} from './utils/landingPageModel.js';
 
 let pending = null;
 
@@ -82,6 +86,119 @@ function applyPublicSeo(brand) {
   }
 }
 
+function applyDemoModeUi(brand) {
+  if (typeof document === 'undefined' || !brand || brand.demoMode !== true) return;
+
+  if (!document.getElementById('demoModeBanner') && document.body) {
+    const banner = document.createElement('div');
+    banner.id = 'demoModeBanner';
+    banner.className = 'demo-banner';
+    banner.setAttribute('role', 'region');
+    banner.setAttribute('aria-label', 'Demo mode notice');
+
+    const inner = document.createElement('div');
+    inner.className = 'container demo-banner-inner';
+
+    const copy = document.createElement('span');
+    const tag = document.createElement('strong');
+    tag.textContent = 'Demo mode';
+    copy.append(
+      tag,
+      document.createTextNode(
+        ` · ${brand.name} uses fictional people, animals, and shifts.`
+      )
+    );
+    inner.appendChild(copy);
+
+    const isLoginPage =
+      typeof window !== 'undefined' &&
+      /\/login\.html$/i.test(window.location?.pathname || '');
+    if (!isLoginPage) {
+      const link = document.createElement('a');
+      link.href = '/login.html';
+      link.textContent = 'Demo logins';
+      inner.appendChild(link);
+    }
+
+    banner.appendChild(inner);
+    const skip = document.body.querySelector(':scope > .skip-link');
+    if (skip && skip.nextSibling) {
+      document.body.insertBefore(banner, skip.nextSibling);
+    } else if (skip) {
+      document.body.appendChild(banner);
+    } else {
+      document.body.prepend(banner);
+    }
+  }
+}
+
+function applyLandingPageUi(brand) {
+  if (typeof document === 'undefined') return;
+
+  const media = document.querySelector('.hero-media');
+  if (media) {
+    const state = resolveHeroPhotoState(brand);
+    media.replaceChildren();
+    media.classList.toggle('hero-media--photo', state.mode === 'photo');
+    if (state.ariaLabel) {
+      media.setAttribute('aria-label', state.ariaLabel);
+    }
+    if (state.mode === 'photo') {
+      const figure = document.createElement('figure');
+      figure.className = 'hero-media-figure';
+      const img = document.createElement('img');
+      img.className = 'hero-media-img';
+      img.src = state.src;
+      img.alt = state.alt;
+      img.loading = 'eager';
+      img.decoding = 'async';
+      const caption = document.createElement('figcaption');
+      caption.className = 'hero-media-credit';
+      caption.textContent = `Photo: ${state.credit}`;
+      figure.append(img, caption);
+      media.appendChild(figure);
+    } else {
+      const note = document.createElement('p');
+      note.className = 'hero-photo-note';
+      note.id = 'heroPhotoNote';
+      const strong = document.createElement('strong');
+      strong.textContent = state.heading;
+      note.append(strong, document.createTextNode(state.body));
+      media.appendChild(note);
+    }
+  }
+
+  const guideSection = document.getElementById('tryInFive');
+  if (guideSection) {
+    const guide = buildTryInFiveGuide(brand);
+    const heading = document.getElementById('tryInFiveHeading');
+    if (heading) heading.textContent = guide.heading;
+    const intro = document.getElementById('tryInFiveIntro');
+    if (intro) intro.textContent = guide.intro;
+    const list = document.getElementById('tryInFiveSteps');
+    if (list) {
+      list.replaceChildren();
+      for (const step of guide.steps) {
+        const li = document.createElement('li');
+        li.dataset.tryStep = step.id;
+        const wrap = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = step.title;
+        const span = document.createElement('span');
+        span.textContent = step.body;
+        wrap.append(strong, span);
+        li.appendChild(wrap);
+        list.appendChild(li);
+      }
+    }
+    const cta = document.getElementById('tryInFiveCta');
+    if (cta) {
+      cta.textContent = guide.ctaLabel;
+      cta.href = guide.ctaHref;
+    }
+  }
+}
+
 export function applyShelterBrand(brand) {
   if (typeof document === 'undefined' || !brand || !brand.name) return;
   document.querySelectorAll('[data-shelter-name]').forEach((el) => {
@@ -94,6 +211,8 @@ export function applyShelterBrand(brand) {
   applyPublicSeo(brand);
 
   applyColourTokens(brand.colourTokens || null);
+  applyDemoModeUi(brand);
+  applyLandingPageUi(brand);
 
   if (!brand.hasLogo) return;
   const logoUrl = brand.logoUrl || withShelterQuery('/api/public/brand/logo');

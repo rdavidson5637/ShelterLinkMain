@@ -10,6 +10,7 @@ import { formatShiftWhen } from '../utils/dateFormat.js';
 import { showConfirm } from '../components/confirmDialog.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
 import { formatClosureRange, dayCount } from '../utils/closures.js';
+import { emptyStateNode } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const form = document.getElementById('closureForm');
@@ -51,6 +52,10 @@ async function errorText(res, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function emptyClosuresNext(state) {
+  closuresBody.replaceChildren(el('tr', {}, el('td', { colSpan: 4 }, emptyStateNode(state))));
 }
 
 function emptyClosures(text) {
@@ -144,7 +149,7 @@ async function loadClosures() {
     }
     const { closures = [] } = await res.json();
     if (!closures.length) {
-      emptyClosures('No closures coming up.');
+      emptyClosuresNext({ title: 'No closures coming up. Add one so shifts on those days are flagged.', actions: [{ label: 'Add a closure', href: '#closureForm' }] });
       return;
     }
     closuresBody.replaceChildren(...closures.map((closure) => {

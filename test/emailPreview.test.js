@@ -29,6 +29,7 @@ const {
   buildShelterAnnouncement,
   buildShelterEventAttendees,
   buildVolunteerShiftNoteAlert,
+  buildReferenceRequest,
 } = require('../utils/emailService');
 const { catalogIds, renderEmailPreviews, sampleData } = require('../utils/emailPreview');
 const { listEmailPreviews } = require('../controllers/emailPreviewController');
@@ -119,6 +120,11 @@ const BUILDERS = [
     id: 'volunteer_shift_note',
     build: (brand, samples) =>
       buildVolunteerShiftNoteAlert(samples.volunteerShiftNote, brand),
+  },
+  {
+    id: 'reference_request',
+    build: (brand, samples) =>
+      buildReferenceRequest(samples.referenceRequest, brand),
   },
 ];
 

@@ -1,9 +1,20 @@
 'use strict';
 
+const {
+  DEMO_SHELTER_NAME,
+  DEMO_PHOTO_PLACEHOLDER,
+  isDemoMode,
+  demoLoginOptions,
+} = require('../utils/demoMode');
+
 /**
- * Non-production demo hints for the login page.
- * Passwords come from the environment. Nothing is returned in production,
- * and nothing is returned when the demo env vars are unset.
+ * Demo config and non-production login hints.
+ *
+ * - In DEMO_MODE=true (non-production origin only), returns one-click demo
+ *   login options (no passwords exposed) and demo metadata.
+ * - Outside DEMO_MODE, returns legacy local-dev env-var hints only when
+ *   NODE_ENV !== 'production' and DEMO_* vars are set.
+ * - In production without DEMO_MODE, returns nothing.
  */
 function accountFromEnv(role, label, emailName, passwordName) {
   const email = String(process.env[emailName] || '').trim();
@@ -21,8 +32,24 @@ function demoAccounts() {
 }
 
 function getPublicConfig(req, res) {
+  const demoMode = isDemoMode();
+  if (demoMode) {
+    return res.status(200).json({
+      demoMode: true,
+      oneClickDemo: true,
+      demoShelterName: DEMO_SHELTER_NAME,
+      demoPhotoPlaceholder: DEMO_PHOTO_PLACEHOLDER,
+      showDemoHints: true,
+      demoLogins: demoLoginOptions(),
+      accounts: [],
+    });
+  }
+
   const accounts = demoAccounts();
   return res.status(200).json({
+    demoMode: false,
+    oneClickDemo: false,
+    demoLogins: [],
     showDemoHints: accounts.length > 0,
     accounts,
   });

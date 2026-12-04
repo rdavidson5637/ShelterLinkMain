@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility} from '../auth.js';
 import { formatDateOnly } from '../utils/dateFormat.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const selectAllCheckbox = document.getElementById('selectAllCheckbox');
@@ -86,7 +87,7 @@ function removeRow(hoursId) {
   updatePendingCount();
 
   if (pendingHours.length === 0) {
-    hoursTableBody.innerHTML = '<tr><td colspan="6">No pending hours to approve</td></tr>';
+    hoursTableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No hours waiting for approval. New hours appear here after volunteers check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
   }
 }
 
@@ -94,7 +95,7 @@ function renderTable() {
   if (!hoursTableBody) return;
 
   if (!pendingHours.length) {
-    hoursTableBody.innerHTML = '<tr><td colspan="6">No pending hours to approve</td></tr>';
+    hoursTableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No hours waiting for approval. New hours appear here after volunteers check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
     updatePendingCount();
     return;
   }

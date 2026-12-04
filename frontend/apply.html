@@ -74,12 +74,12 @@
             <legend>Charity registration</legend>
             <label for="regulator">
               Registered with
-              <select id="regulator" name="regulator" required>
+              <select id="regulator" name="regulator" required aria-describedby="regulatorHint">
                 <option value="">Choose a regulator</option>
                 <option value="ccni">Charity Commission for Northern Ireland</option>
                 <option value="ccew">Charity Commission for England and Wales</option>
               </select>
-              <small>Charities registered in Scotland or Ireland cannot apply yet.</small>
+              <small id="regulatorHint">Charities registered in Scotland or Ireland cannot apply yet.</small>
             </label>
 
             <label for="charity_number">

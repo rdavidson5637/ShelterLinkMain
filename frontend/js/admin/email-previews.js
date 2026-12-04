@@ -1,6 +1,6 @@
 import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isAdminRole } from '../auth.js';
-import { applyShelterBrand } from '../brand.js';
+import { loadBrand, applyShelterBrand } from '../brand.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const messageEl = document.getElementById('message');
@@ -106,7 +106,8 @@ async function init() {
     window.location.href = '/pages/admin/dashboard.html';
     return;
   }
-  await applyShelterBrand().catch(() => {});
+  const brand = await loadBrand().catch(() => null);
+  if (brand) applyShelterBrand(brand);
   logoutButton?.addEventListener('click', () => logout());
   await loadPreviews();
 }

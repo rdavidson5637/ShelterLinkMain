@@ -59,6 +59,38 @@ function readConsentForm(body = {}, { requireConfirm }) {
   return Object.keys(errors).length ? { errors } : { details };
 }
 
+/** A real calendar date in YYYY-MM-DD form. */
+function isIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/**
+ * Staff entering a paper consent form (SL-NEXT-08): the date written on the
+ * form and the staff member's confirmation that they hold the signed form.
+ * Returns { consent_date } or { errors }.
+ */
+function readPaperFormExtras(body = {}, { today, dateOfBirth }) {
+  const errors = {};
+  const consentDate = clean(body.consent_date);
+  if (!consentDate) {
+    errors.consent_date = 'Enter the date the parent or guardian signed the paper form.';
+  } else if (!isIsoDate(consentDate)) {
+    errors.consent_date = 'Enter the consent date as a real date.';
+  } else if (consentDate > today) {
+    errors.consent_date = 'The consent date cannot be in the future.';
+  } else if (dateOfBirth && consentDate < String(dateOfBirth).slice(0, 10)) {
+    errors.consent_date = 'The consent date cannot be before the volunteer was born.';
+  }
+  const c = body.confirm;
+  if (!(c === true || c === 'on' || c === 'true')) {
+    errors.confirm = 'Confirm you have the signed paper form and the details match it.';
+  }
+  return Object.keys(errors).length ? { errors } : { consent_date: consentDate };
+}
+
 function publicConsent(row) {
   if (!row) return null;
   return {
@@ -69,6 +101,9 @@ function publicConsent(row) {
     guardian_email: row.guardian_email,
     consented_at: row.consented_at,
     withdrawn_at: row.withdrawn_at,
+    // True when staff entered it (for example from a paper form) rather than
+    // the volunteer's guardian on the volunteer's own profile.
+    recorded_by_staff: row.recorded_by != null && Number(row.recorded_by) !== Number(row.user_id),
   };
 }
 
@@ -199,12 +234,25 @@ async function recordVolunteerGuardianConsent(req, res) {
     }
 
     const form = readConsentForm(req.body, { requireConfirm: false });
-    if (form.errors) {
-      return res.status(400).json({ error: 'Check the consent form.', fields: form.errors });
+    const profile = await VolunteerProfile.findByUserId(userId);
+    const paper = readPaperFormExtras(req.body, {
+      today: todayIso(),
+      dateOfBirth: profile ? profile.date_of_birth : null,
+    });
+    if (form.errors || paper.errors) {
+      return res.status(400).json({
+        error: 'Check the consent form.',
+        fields: { ...(form.errors || {}), ...(paper.errors || {}) },
+      });
     }
 
-    const consent = await GuardianConsent.record(userId, form.details, req.session.userId);
-    await audit(req, 'volunteer.guardian_consent.given', userId, { recorded_by: 'staff' });
+    const details = { ...form.details, consent_date: paper.consent_date };
+    const consent = await GuardianConsent.record(userId, details, req.session.userId);
+    await audit(req, 'volunteer.guardian_consent.given', userId, {
+      recorded_by: 'staff',
+      source: 'paper_form',
+      consent_date: paper.consent_date,
+    });
     return res.status(201).json({ consent: publicConsent(consent) });
   } catch (error) {
     console.error('[GuardianConsent] recordVolunteerGuardianConsent error:', error.message);
@@ -297,4 +345,5 @@ module.exports = {
   getAgeSettings,
   updateAgeSettings,
   readConsentForm,
+  readPaperFormExtras,
 };

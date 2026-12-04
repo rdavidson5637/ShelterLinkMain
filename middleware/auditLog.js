@@ -119,6 +119,13 @@ function inferFromRequest(req) {
     else if (method === 'POST') action = 'shift_pattern.create';
     else if (method === 'PUT' || method === 'PATCH') action = 'shift_pattern.update';
   }
+  else if (resource === 'vetting' && segments.includes('pipeline') && segments.includes('nudge')) {
+    action = 'onboarding.pipeline.nudge';
+  }
+  else if (resource === 'vetting' && segments.includes('references')) {
+    if (segments.includes('send') && method === 'POST') action = 'volunteer.reference.send';
+    else if (method === 'POST') action = 'volunteer.reference.request';
+  }
   else if (resource === 'animals') {
     if (segments.includes('photo') && method === 'POST') action = 'animal.photo';
     else if (segments.includes('activity') && method === 'POST') action = 'animal.activity';

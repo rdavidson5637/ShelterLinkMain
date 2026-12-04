@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const listEl = document.getElementById('resourceList');
 const messageEl = document.getElementById('message');
@@ -21,9 +22,7 @@ function renderItems(items) {
   if (!listEl) return;
   listEl.innerHTML = '';
   if (!items.length) {
-    const empty = document.createElement('p');
-    empty.textContent = 'No resources yet. Staff can add handbooks and links from the admin Resources page.';
-    listEl.appendChild(empty);
+    listEl.innerHTML = emptyStateHtml({ title: 'No resources yet. Staff will add handbooks and links here. Ask them a question in Messages.', actions: [{ label: 'Open messages', href: '/pages/volunteer/messages.html' }] });
     return;
   }
 

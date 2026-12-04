@@ -1082,18 +1082,23 @@ CREATE TABLE volunteer_references (
   referee_name          VARCHAR(255)  NOT NULL,
   referee_email         VARCHAR(255)  NOT NULL,
   referee_relationship  VARCHAR(255)  DEFAULT NULL,
-  requested_at          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  token_hash            VARCHAR(64)   NOT NULL,
-  expires_at            TIMESTAMP     NOT NULL,
+  created_at            TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  requested_at          TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+  requested_by          INTEGER       DEFAULT NULL,
+  token_hash            VARCHAR(64)   DEFAULT NULL,
+  expires_at            TIMESTAMP     DEFAULT NULL,
   responded_at          TIMESTAMP     DEFAULT NULL,
   is_suitable           SMALLINT      DEFAULT NULL,
   comments              TEXT          DEFAULT NULL,
   status                TEXT          NOT NULL DEFAULT 'requested'
-                        CHECK (status IN ('requested','received','declined','expired')),
+                        CHECK (status IN ('pending','requested','received','declined','expired')),
   CONSTRAINT uq_volunteer_references_token_hash UNIQUE (token_hash),
   CONSTRAINT fk_volunteer_references_user
     FOREIGN KEY (user_id) REFERENCES users (user_id)
-    ON DELETE CASCADE ON UPDATE CASCADE
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_volunteer_references_requested_by
+    FOREIGN KEY (requested_by) REFERENCES users (user_id)
+    ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 CREATE INDEX idx_volunteer_references_user ON volunteer_references (user_id);

@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const moduleList = document.getElementById('moduleList');
@@ -39,7 +40,7 @@ function showList() {
 function renderList() {
   if (!moduleList) return;
   if (!modules.length) {
-    moduleList.textContent = 'No training modules are available yet.';
+    moduleList.innerHTML = emptyStateHtml({ title: 'No training modules yet. Your shelter will add them here. Book a shift in the meantime.', actions: [{ label: 'Find shifts', href: '/pages/volunteer/browse-shifts.html' }] });
     return;
   }
   moduleList.innerHTML = '';
@@ -181,7 +182,7 @@ async function loadModules() {
   requireAuth();
   const user = await checkAuth();
   if (!user) {
-    window.location.href = '/pages/login.html';
+    window.location.href = '/login.html';
     return;
   }
   try {

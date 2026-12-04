@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="manifest" href="/public/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/public/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/public/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="ShelterLink" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Hours by team - ShelterLink</title>
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
+    <link rel="stylesheet" href="/public/css/custom.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <nav class="site-nav container" aria-label="Account">
+        <a class="site-brand" href="/pages/admin/dashboard.html">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <strong>ShelterLink</strong>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="admin-nav" aria-label="Toggle navigation">Menu</button>
+        <button id="logoutButton" class="secondary">Logout</button>
+      </nav>
+    </header>
+
+    <main id="main" class="container dashboard-layout">
+      <aside id="admin-nav" class="sidebar-nav"></aside>
+      <div class="dashboard-main">
+        <section class="page-lede">
+          <h1>Hours by team</h1>
+          <p>
+            Volunteer hours for one month, team by team. Check-in and check-out record hours on
+            their own, so there is nothing to add up. Download the CSV for a trustee paper or a
+            funder report; it holds the same rows as this page and no names.
+          </p>
+        </section>
+
+        <section>
+          <form id="hoursMonthForm" class="hours-report-month" novalidate>
+            <label for="hoursMonth">
+              Month
+              <input type="month" id="hoursMonth" name="month" required />
+            </label>
+            <button type="submit">Show hours</button>
+          </form>
+          <div id="hoursMessage" aria-live="polite"></div>
+        </section>
+
+        <section id="hoursResults" class="hours-report" hidden>
+          <h2 id="hoursPeriod"></h2>
+          <p class="hours-report-headline" id="hoursHeadline"></p>
+
+          <div class="table-wrapper">
+            <table class="hours-report-table">
+              <caption class="visually-hidden" id="hoursCaption">Approved hours by team</caption>
+              <thead><tr id="hoursHead"></tr></thead>
+              <tbody id="hoursBody"></tbody>
+              <tfoot id="hoursFoot"></tfoot>
+            </table>
+          </div>
+
+          <p id="hoursPending" class="hours-report-pending" hidden></p>
+
+          <p>
+            <a id="hoursCsvLink" role="button" class="secondary" href="#">Download CSV</a>
+          </p>
+
+          <div class="hours-report-notes">
+            <h3>How these hours are counted</h3>
+            <p>
+              A team is the area in a shift's location, the part before the first comma. A shift at
+              "Main Kennels, Crosskennan" counts for Main Kennels. Hours logged by hand without a
+              shift sit under "Not linked to a shift".
+            </p>
+            <p>
+              Check-in hours are the time between a volunteer checking in and checking out,
+              rounded to the nearest quarter hour and approved straight away. Hours logged by hand
+              count once staff approve them. In the All teams row, a volunteer who helped more than
+              one team counts once.
+            </p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="container">
+      <small>&copy; 2026 ShelterLink</small>
+    </footer>
+
+    <script type="module" src="/js/utils/errorHandler.js"></script>
+    <script type="module" src="/js/utils/sessionManager.js"></script>
+    <script type="module" src="/js/admin/hours-report.js"></script>
+    <script type="module" src="/js/utils/footerYear.js"></script>
+    <script type="module" src="/js/components/adminNav.js"></script>
+  </body>
+</html>

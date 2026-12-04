@@ -5,6 +5,9 @@ const { isAuthenticated, requireStaff } = require('../middleware/auth');
 const { auditMutations } = require('../middleware/auditLog');
 const {
   requestReference,
+  sendReferenceRequest,
+  nominateMyReference,
+  deleteMyPendingReference,
   listVolunteerReferences,
   listMyReferences,
   listBackgroundChecks,
@@ -13,6 +16,7 @@ const {
   upsertBackgroundCheck,
   getOnboardingChecklist,
   getOnboardingPipeline,
+  sendOnboardingNudge,
 } = require('../controllers/vettingController');
 
 const { validateBody, positiveParam } = require('../middleware/validate');
@@ -24,16 +28,32 @@ router.param('id', positiveParam('id'));
 
 router.use(auditMutations);
 
-// Volunteer self-service (no referee comments)
+// Volunteer self-service (no referee comments or suitability)
 router.get('/me/references', isAuthenticated, listMyReferences);
+router.post('/me/references', isAuthenticated, validateBody(bodies.referenceNomination), nominateMyReference);
+router.delete('/me/references/:id', isAuthenticated, deleteMyPendingReference);
 router.get('/me/background-checks', isAuthenticated, listMyBackgroundChecks);
 router.get('/me/onboarding', isAuthenticated, getOnboardingChecklist);
 
 // Staff / admin
 router.get('/admin/pipeline', isAuthenticated, requireStaff, getOnboardingPipeline);
+router.post(
+  '/admin/pipeline/:userId/nudge',
+  isAuthenticated,
+  requireStaff,
+  validateBody(bodies.empty),
+  sendOnboardingNudge
+);
 router.get('/admin/expiring', isAuthenticated, requireStaff, listExpiringChecks);
 router.get('/volunteers/:userId/references', isAuthenticated, requireStaff, listVolunteerReferences);
 router.post('/volunteers/:userId/references', isAuthenticated, requireStaff, validateBody(bodies.referenceRequest), requestReference);
+router.post(
+  '/volunteers/:userId/references/:id/send',
+  isAuthenticated,
+  requireStaff,
+  validateBody(bodies.empty),
+  sendReferenceRequest
+);
 router.get(
   '/volunteers/:userId/background-checks',
   isAuthenticated,

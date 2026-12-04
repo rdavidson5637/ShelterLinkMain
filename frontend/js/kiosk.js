@@ -82,11 +82,19 @@ async function api(path, options = {}) {
 }
 
 async function ensureUnlocked() {
-  const { res, body } = await api('/status', { method: 'GET' });
-  if (res.ok && body.kiosk) {
-    show('shifts');
-    await loadShifts();
-    return true;
+  try {
+    const res = await fetch('/api/auth/session', {
+      method: 'GET',
+      credentials: 'include',
+    });
+    const body = res.ok ? await res.json().catch(() => ({})) : {};
+    if (body.kiosk) {
+      show('shifts');
+      await loadShifts();
+      return true;
+    }
+  } catch (_) {
+    // Fall back to locked state
   }
   show('unlock');
   return false;

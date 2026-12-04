@@ -32,9 +32,23 @@
       <aside id="admin-nav" class="sidebar-nav"></aside>
       <div class="dashboard-main">
       <section class="page-lede">
-        <h1>Volunteer directory</h1>
-        <p>Search profiles, hours, and approval status in one table.</p>
+        <h1>Volunteers</h1>
+        <p>Everyone who volunteers here. Invite someone new, approve new sign-ups, or open a profile.</p>
       </section>
+
+      <details class="invite-panel" id="addVolunteerSection">
+        <summary>Invite a volunteer</summary>
+        <p>Send this sign-up link by email or message. The person fills in the form and appears in this list for you to approve.</p>
+        <label for="volunteerSignupLink">
+          Volunteer sign-up link
+          <input type="text" id="volunteerSignupLink" readonly value="" />
+        </label>
+        <p class="invite-panel-actions">
+          <button type="button" id="copySignupLinkButton">Copy sign-up link</button>
+          <a role="button" class="secondary" href="/pages/admin/volunteer-import.html" data-admin-only hidden>Import a spreadsheet instead</a>
+        </p>
+        <p id="copySignupLinkStatus" role="status" aria-live="polite"></p>
+      </details>
 
       <ul class="export-list">
         <li>
