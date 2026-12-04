@@ -9,6 +9,7 @@ export const ADMIN_PRIMARY = [
   { id: 'day-sheet', label: 'Day sheet', href: '/pages/admin/day-sheet.html' },
   { id: 'sign-in-sheet', label: 'Sign-in sheet', href: '/pages/admin/sign-in-sheet.html' },
   { id: 'week-sheet', label: 'Week sheet', href: '/pages/admin/week-sheet.html' },
+  { id: 'urgent-cover', label: 'Urgent cover', href: '/pages/admin/urgent-cover.html' },
   { id: 'animals', label: 'Animals', href: '/pages/admin/animals.html' },
   { id: 'care-gaps', label: 'Care gaps', href: '/pages/admin/care-gaps.html' },
   { id: 'fosters', label: 'Fosters', href: '/pages/admin/fosters.html' },

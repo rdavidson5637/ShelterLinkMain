@@ -20,6 +20,11 @@ const {
   listUsualAvailabilityForOpportunity,
   emailUsualAvailabilityMatch,
 } = require('../controllers/usualAvailabilityController');
+const {
+  listUrgentCoverCards,
+  previewUrgentCoverAudience,
+  postUrgentCoverCard,
+} = require('../controllers/urgentCoverController');
 
 const { listUpcomingClosures } = require('../controllers/closureController');
 
@@ -33,6 +38,23 @@ router.param('noteId', positiveParam('noteId'));
 router.post('/', isAuthenticated, requireStaff, auditMutations, validateBody(bodies.opportunity), createOpportunity);
 router.get('/', isAuthenticated, validateQuery(queries.opportunities), getAllOpportunities);
 router.get('/closures', isAuthenticated, listUpcomingClosures);
+router.get('/urgent-cover', isAuthenticated, listUrgentCoverCards);
+router.get(
+  '/urgent-cover/audience',
+  isAuthenticated,
+  requireStaff,
+  validateQuery(queries.urgentCoverAudience),
+  previewUrgentCoverAudience
+);
+router.post(
+  '/urgent-cover',
+  isAuthenticated,
+  requireStaff,
+  auditMutations,
+  messageLimiter,
+  validateBody(bodies.urgentCoverPost),
+  postUrgentCoverCard
+);
 router.get('/:id/notes', isAuthenticated, listNotes);
 router.post('/:id/notes', isAuthenticated, requireStaff, auditMutations, validateBody(bodies.shiftNote), createNote);
 router.delete('/:id/notes/:noteId', isAuthenticated, requireRole('admin'), auditMutations, deleteNote);

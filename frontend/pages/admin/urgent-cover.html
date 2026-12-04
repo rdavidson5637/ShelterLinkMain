@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="manifest" href="/public/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/public/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/public/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="ShelterLink" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Urgent cover - ShelterLink</title>
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
+    <link rel="stylesheet" href="/public/css/custom.css" />
+  </head>
+  <body class="staff-app">
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <nav class="site-nav container" aria-label="Account">
+        <a class="site-brand" href="/pages/admin/dashboard.html">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <strong>ShelterLink</strong>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="admin-nav" aria-label="Toggle navigation">Menu</button>
+        <button id="logoutButton" class="secondary">Logout</button>
+      </nav>
+    </header>
+
+    <main id="main" class="container dashboard-layout">
+      <aside id="admin-nav" class="sidebar-nav"></aside>
+
+      <div class="dashboard-main">
+        <header class="today-header">
+          <div>
+            <h1>Urgent cover</h1>
+            <p class="today-date">
+              Post a shift dropout to volunteers who hold the required qualification only. The card disappears as soon as the shift is filled.
+            </p>
+          </div>
+          <nav class="today-quick-links" aria-label="Related screens">
+            <a href="/pages/admin/dashboard.html">Today</a>
+            <a href="/pages/admin/week-sheet.html">Week sheet</a>
+            <a href="/pages/admin/opportunities.html">Shifts</a>
+            <a href="/pages/admin/qualifications.html">Skills</a>
+          </nav>
+        </header>
+
+        <div id="urgentCoverMessage" role="status" aria-live="polite"></div>
+
+        <div class="urgent-cover-admin-grid">
+          <section class="staff-panel urgent-cover-composer" aria-labelledby="composerHeading">
+            <header class="today-panel-header">
+              <div>
+                <h2 id="composerHeading">Post an urgent-cover card</h2>
+                <p>Name the job, time, number needed, and required qualification.</p>
+              </div>
+            </header>
+
+            <form id="urgentCoverForm" novalidate>
+              <fieldset class="urgent-mode-fieldset">
+                <legend>Which shift needs cover?</legend>
+                <div class="urgent-mode-options">
+                  <label class="urgent-mode-option" for="modeExisting">
+                    <input type="radio" id="modeExisting" name="coverMode" value="existing" checked />
+                    <span>Existing shift on the rota</span>
+                  </label>
+                  <label class="urgent-mode-option" for="modeNew">
+                    <input type="radio" id="modeNew" name="coverMode" value="new" />
+                    <span>New urgent shift</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div id="existingShiftFields" class="urgent-field-group">
+                <label for="existingShiftSelect">
+                  Shift
+                  <select id="existingShiftSelect" name="opportunity_id">
+                    <option value="">Loading upcoming shifts...</option>
+                  </select>
+                </label>
+                <p id="existingShiftMeta" class="urgent-field-hint"></p>
+              </div>
+
+              <div id="newShiftFields" class="urgent-field-group" hidden>
+                <div class="urgent-form-grid">
+                  <label for="urgentTitle" class="urgent-field-wide">
+                    Job
+                    <input
+                      type="text"
+                      id="urgentTitle"
+                      name="title"
+                      maxlength="255"
+                      placeholder="e.g. Kennels, Morning Dog Walking"
+                    />
+                  </label>
+                  <label for="urgentLocation" class="urgent-field-wide">
+                    Area or location (optional)
+                    <input
+                      type="text"
+                      id="urgentLocation"
+                      name="location"
+                      maxlength="500"
+                      placeholder="e.g. Main Kennels"
+                    />
+                  </label>
+                  <label for="urgentDate">
+                    Date
+                    <input type="date" id="urgentDate" name="date" />
+                  </label>
+                  <label for="urgentStartTime">
+                    Start time
+                    <input type="time" id="urgentStartTime" name="start_time" value="09:00" />
+                  </label>
+                  <label for="urgentEndTime">
+                    End time
+                    <input type="time" id="urgentEndTime" name="end_time" value="12:00" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="urgent-form-grid">
+                <label for="urgentPlacesNeeded">
+                  Number of people needed
+                  <input
+                    type="number"
+                    id="urgentPlacesNeeded"
+                    name="places_needed"
+                    min="1"
+                    max="100"
+                    value="1"
+                    required
+                  />
+                </label>
+              </div>
+
+              <fieldset class="urgent-qual-fieldset" id="qualificationFieldset">
+                <legend>Required qualification (required)</legend>
+                <p class="urgent-field-hint">
+                  Only approved volunteers holding every selected qualification will see this card or receive an email. Urgent cover is never sent to all volunteers.
+                </p>
+                <div id="qualificationChoices" class="urgent-qual-list" role="group" aria-label="Required qualifications">
+                  <p class="today-empty">Loading qualifications...</p>
+                </div>
+              </fieldset>
+
+              <p id="urgentAudienceLine" class="urgent-audience-note" aria-live="polite">
+                Select a qualification to check how many qualified volunteers will see this card.
+              </p>
+
+              <div class="urgent-composer-actions">
+                <button type="submit" id="postUrgentCoverBtn">Post urgent-cover card</button>
+              </div>
+            </form>
+          </section>
+
+          <div class="urgent-cover-admin-side">
+            <section class="staff-panel" aria-labelledby="previewHeading">
+              <header class="today-panel-header">
+                <div>
+                  <h2 id="previewHeading">Volunteer card preview</h2>
+                  <p>What qualified volunteers see on My shifts.</p>
+                </div>
+              </header>
+              <div id="urgentCardPreview" class="urgent-preview-wrap" aria-live="polite"></div>
+            </section>
+
+            <section class="staff-panel" aria-labelledby="activeCardsHeading">
+              <header class="today-panel-header">
+                <div>
+                  <h2 id="activeCardsHeading">Active urgent-cover cards</h2>
+                  <p id="activeCardsSummary">Checking active cards...</p>
+                </div>
+              </header>
+              <div id="activeUrgentCoverList" aria-live="polite">
+                <p class="today-empty">Loading active urgent-cover cards...</p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="container">
+      <small>&copy; <span data-footer-year>2026</span> ShelterLink</small>
+    </footer>
+
+    <script type="module" src="/js/utils/errorHandler.js"></script>
+    <script type="module" src="/js/utils/sessionManager.js"></script>
+    <script type="module" src="/js/admin/urgent-cover.js"></script>
+    <script type="module" src="/js/utils/footerYear.js"></script>
+    <script type="module" src="/js/components/adminNav.js"></script>
+  </body>
+</html>

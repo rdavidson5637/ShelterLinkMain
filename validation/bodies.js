@@ -908,6 +908,25 @@ const queries = {
       series: qstr(10),
     })
     .strict(),
+  urgentCoverAudience: z
+    .object({
+      qualification_ids: z
+        .string()
+        .regex(/^[1-9]\d*(?:,[1-9]\d*)*$/)
+        .max(200)
+        .optional(),
+      qualification_id: z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .max(20)
+        .optional(),
+      opportunity_id: z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .max(20)
+        .optional(),
+    })
+    .strict(),
   applications: z.object({ status: qstr(40), limit: qstr(10) }).strict(),
   noShows: z
     .object({
@@ -1340,6 +1359,23 @@ const bodies = {
         .union([z.number().int().min(0).max(168), z.string().regex(/^\d{1,3}$/), z.literal(''), z.null()])
         .optional(),
       active: optFlag,
+    })
+    .strict(),
+  // SL-NEXT-14: qualification-targeted urgent-cover card post.
+  urgentCoverPost: z
+    .object({
+      opportunity_id: optId,
+      title: optStr(255),
+      location: optStr(500),
+      description: optStr(2000),
+      start_date: optStr(40),
+      end_date: optStr(40),
+      places_needed: z.union([
+        z.number().int().min(1).max(100),
+        z.string().regex(/^[1-9]\d{0,2}$/),
+      ]),
+      qualification_id: optId,
+      qualification_ids: idList.optional(),
     })
     .strict(),
   reorderFields,
