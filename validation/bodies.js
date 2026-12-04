@@ -937,6 +937,11 @@ const queries = {
     .strict(),
   animals: z.object({ species: qstr(40), status: qstr(40) }).strict(),
   careGaps: z.object({ days: z.string().regex(/^\d{1,2}$/).optional() }).strict(),
+  trainingGates: z
+    .object({
+      days: z.string().regex(/^\d{1,2}$/).optional(),
+    })
+    .strict(),
   expiryDashboard: z
     .object({
       days: z.string().regex(/^\d{1,2}$/).optional(),
