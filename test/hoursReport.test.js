@@ -295,3 +295,48 @@ test('the page renders the API table and links the matching CSV', () => {
   assert.match(js, /\/admin\/reports\/hours\?/);
   assert.doesNotMatch(js, /innerHTML/);
 });
+
+test('canAutoApprove: long or over-shift sessions go to coordinator review', () => {
+  const { canAutoApprove, MAX_AUTO_APPROVE_HOURS } = require('../utils/checkinHours');
+  const shift = { opportunity_start_date: '2026-11-20 10:00:00', opportunity_end_date: '2026-11-20 13:00:00' };
+  assert.equal(MAX_AUTO_APPROVE_HOURS, 12);
+  assert.equal(canAutoApprove(3, shift), true);
+  assert.equal(canAutoApprove(4, shift), true, 'shift length plus a one-hour buffer');
+  assert.equal(canAutoApprove(4.25, shift), false);
+  assert.equal(canAutoApprove(11.75, {}), true, 'unknown shift length: up to 12h');
+  assert.equal(canAutoApprove(12.25, {}), false, 'a forgotten check-out is never auto-approved');
+  assert.equal(canAutoApprove(0, shift), false);
+});
+
+test('recordCheckoutHours leaves a forgotten check-out unapproved for staff', async () => {
+  mock.resetCalls();
+  mock.setHandler(async (sql) => {
+    if (/INSERT INTO volunteer_hours/i.test(sql)) return [{ insertId: 56 }];
+    if (/FROM volunteer_hours/i.test(sql)) {
+      return [[{ record_id: 56, user_id: 9, opportunity_id: 7, hours: 14, approved: 0, verified_by_checkin: 1 }]];
+    }
+    return [[]];
+  });
+  await recordCheckoutHours({
+    user_id: 9,
+    opportunity_id: 7,
+    opportunity_start_date: '2026-11-20 10:00:00',
+    opportunity_end_date: '2026-11-20 13:00:00',
+    checked_in_at: '2026-11-20 10:00:00',
+    checked_out_at: '2026-11-21 00:00:00',
+  });
+  const insert = mock.calls.find((c) => /INSERT INTO volunteer_hours/i.test(c.sql));
+  assert.match(insert.sql, /VALUES \(\?, \?, \?, \?, 0, \?\)/);
+});
+
+test('hours CSV neutralises spreadsheet formulas in team names', () => {
+  const { buildReport, reportToCsv } = require('../controllers/hoursReportController');
+  const report = buildReport(
+    { month: '2026-11', startDate: '2026-11-01', endDate: '2026-11-30' },
+    [{ user_id: 1, opportunity_id: 2, hours: 3, verified_by_checkin: 1, location: '=HYPERLINK("x"), Main' }],
+    {}
+  );
+  const csv = reportToCsv(report);
+  assert.doesNotMatch(csv, /(^|\n|,)"?=HYPERLINK/);
+  assert.match(csv, /'=HYPERLINK/);
+});

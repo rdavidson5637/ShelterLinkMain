@@ -6,7 +6,8 @@
  * Every check-out path (in-app, poster QR and kiosk) calls recordCheckoutHours
  * with the application row returned by Application.setCheckOut. The time
  * between check-in and check-out is rounded to the nearest quarter hour and
- * saved as an approved, check-in-verified volunteer_hours record, so it shows
+ * saved as a check-in-verified volunteer_hours record. It is approved on the
+ * spot when it fits the shift (see canAutoApprove), so it shows
  * on the volunteer's profile and in the hours report without a coordinator
  * approving it by hand.
  *
@@ -30,6 +31,33 @@ function checkoutDuration(application) {
   return { hours, date };
 }
 
+/** Never auto-approve a single check-in session longer than this. */
+const MAX_AUTO_APPROVE_HOURS = 12;
+/** Slack allowed over the scheduled shift length before staff must look. */
+const AUTO_APPROVE_BUFFER_HOURS = 1;
+
+/** Scheduled shift length in hours, or null when the shift times are unknown. */
+function scheduledShiftHours(application) {
+  const start = new Date(application?.opportunity_start_date);
+  const end = new Date(application?.opportunity_end_date);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+  return hours > 0 ? hours : null;
+}
+
+/**
+ * Whether measured hours can be approved without a coordinator. A session
+ * longer than the scheduled shift plus a one-hour buffer, or longer than 12
+ * hours in any case (a forgotten check-out), waits for staff approval
+ * instead, like hand-logged hours.
+ */
+function canAutoApprove(hours, application) {
+  if (!(hours > 0) || hours > MAX_AUTO_APPROVE_HOURS) return false;
+  const scheduled = scheduledShiftHours(application);
+  if (scheduled == null) return true;
+  return hours <= scheduled + AUTO_APPROVE_BUFFER_HOURS;
+}
+
 /** Save the hours for a checked-out application. Returns the record or null. */
 async function recordCheckoutHours(application) {
   const duration = checkoutDuration(application);
@@ -39,8 +67,15 @@ async function recordCheckoutHours(application) {
     application.opportunity_id,
     duration.date,
     duration.hours,
-    { verified_by_checkin: true, approved: true }
+    { verified_by_checkin: true, approved: canAutoApprove(duration.hours, application) }
   );
 }
 
-module.exports = { checkoutDuration, recordCheckoutHours };
+module.exports = {
+  MAX_AUTO_APPROVE_HOURS,
+  AUTO_APPROVE_BUFFER_HOURS,
+  checkoutDuration,
+  scheduledShiftHours,
+  canAutoApprove,
+  recordCheckoutHours,
+};

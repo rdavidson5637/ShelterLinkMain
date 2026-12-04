@@ -18,7 +18,7 @@ const { validateBody, boundedParam } = require('../middleware/validate');
 const { bodies } = require('../validation/bodies');
 const inviteController = require('../controllers/inviteController');
 const sessionsController = require('../controllers/sessionsController');
-const { isDemoMode } = require('../utils/demoMode');
+const { isDemoLoginAllowed } = require('../utils/demoMode');
 
 const router = express.Router();
 router.param('token', boundedParam('token', 128));
@@ -31,7 +31,7 @@ function adminRegistrationEnabled(req, res, next) {
 }
 
 function demoModeEnabled(req, res, next) {
-  if (!isDemoMode()) {
+  if (!isDemoLoginAllowed()) {
     return res.status(404).json({ error: 'API endpoint not found' });
   }
   return next();
