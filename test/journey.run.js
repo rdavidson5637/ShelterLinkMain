@@ -232,17 +232,40 @@ async function journey(port, admin) {
   assert.equal(Number(out.hours.hours), 2);
   step('hours are logged at check-out');
 
-  // Not approved yet: neither the report nor the statement counts them.
-  const reportBefore = expectStatus(await adminA.get(`/api/admin/reports/impact?${range}`), 200, 'A impact before');
-  assert.equal(reportBefore.summary.approvedHours, 0, `unapproved hours in report ${JSON.stringify(reportBefore.summary)}`);
-  const stmtBefore = expectStatus(await volA.get(`/api/volunteer/hours-statement?${range}`), 200, 'A statement before');
-  assert.equal(stmtBefore.total_hours, 0, `unapproved hours in statement ${JSON.stringify(stmtBefore)}`);
-
+  // SL-NEXT-17: check-out approves its own hours. No staff step, nothing pending.
+  const entry = out.hours;
+  assert.equal(Number(entry.approved), 1, `check-out hours not approved ${JSON.stringify(entry)}`);
+  assert.equal(Number(entry.verified_by_checkin), 1);
   const pendingHours = rows(expectStatus(await staffA.get('/api/hours/pending'), 200, 'A pending hours'));
-  const entry = pendingHours.find((h) => Number(h.user_id) === volAId);
-  assert.ok(entry, `staff cannot see the pending hours ${JSON.stringify(pendingHours).slice(0, 300)}`);
-  expectStatus(await staffA.put(`/api/hours/${entry.record_id || entry.id}/approve`, {}), 200, 'A staff approves hours');
-  step('staff approve the hours');
+  assert.ok(
+    !pendingHours.some((h) => Number(h.user_id) === volAId),
+    `check-in hours still waiting for approval ${JSON.stringify(pendingHours).slice(0, 300)}`
+  );
+  step('check-out approves the hours automatically');
+
+  // The hours show on the volunteer's own hours page and on their staff profile.
+  const myHours = rows(expectStatus(await volA.get('/api/hours/my-hours'), 200, 'volunteer A my hours'));
+  const mineHours = myHours.find((h) => Number(h.opportunity_id) === Number(shiftAId));
+  assert.ok(mineHours && Number(mineHours.approved) === 1, `my hours ${JSON.stringify(myHours).slice(0, 300)}`);
+  const volunteerList = rows(expectStatus(await staffA.get('/api/admin/volunteers'), 200, 'A volunteer list'));
+  const profileA = volunteerList.find((v) => Number(v.user_id) === volAId);
+  assert.equal(Number(profileA && profileA.total_hours), 2, `profile hours ${JSON.stringify(profileA).slice(0, 300)}`);
+  step('hours appear on the volunteer profile');
+
+  // One-page hours by team, and a CSV with the same rows.
+  const month = today.slice(0, 7);
+  const hoursReport = expectStatus(await staffA.get(`/api/admin/reports/hours?month=${month}`), 200, 'A hours by team');
+  assert.equal(hoursReport.totals.hours, 2, `hours by team ${JSON.stringify(hoursReport)}`);
+  assert.deepEqual(hoursReport.table.rows, [['Kennel block', 2, 1, 1, 2]]);
+  assert.deepEqual(hoursReport.table.total, ['All teams', 2, 1, 1, 2]);
+  const hoursCsv = await staffA.get(`/api/admin/reports/hours.csv?month=${month}`);
+  assert.equal(hoursCsv.status, 200, `hours csv -> ${hoursCsv.status}`);
+  const csvLines = hoursCsv.text.trim().split('\n');
+  const expectedLines = [hoursReport.table.columns, ...hoursReport.table.rows, hoursReport.table.total].map((r) =>
+    r.map((v) => (typeof v === 'string' ? `"${v}"` : String(v))).join(',')
+  );
+  assert.deepEqual(csvLines, expectedLines, `hours csv ${hoursCsv.text}`);
+  step('hours by team report and CSV include the hours');
 
   const report = expectStatus(await adminA.get(`/api/admin/reports/impact?${range}`), 200, 'A impact report');
   assert.equal(report.summary.approvedHours, 2, `impact ${JSON.stringify(report.summary)}`);
@@ -337,6 +360,14 @@ async function journey(port, admin) {
   );
   const reportB = expectStatus(await adminB.get(`/api/admin/reports/impact?${range}`), 200, 'B impact report');
   assert.equal(reportB.summary.approvedHours, 0, `B impact report counts A hours ${JSON.stringify(reportB.summary)}`);
+  for (const [who, client] of [['B', adminB], ['C', adminC]]) {
+    const other = expectStatus(await client.get(`/api/admin/reports/hours?month=${month}`), 200, `${who} hours by team`);
+    assert.equal(other.totals.hours, 0, `${who} hours by team counts A hours ${JSON.stringify(other)}`);
+    assert.deepEqual(other.table.rows, []);
+    const otherCsv = await client.get(`/api/admin/reports/hours.csv?month=${month}`);
+    assert.equal(otherCsv.status, 200);
+    assert.ok(!otherCsv.text.includes('Kennel block'), `${who} hours csv leaked A team ${otherCsv.text}`);
+  }
 
   const denied = [
     ['C', adminC, `/api/admin/volunteers/${volAId}/hours-statement?${range}`],

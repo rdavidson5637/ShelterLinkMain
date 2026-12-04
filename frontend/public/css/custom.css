@@ -6824,3 +6824,73 @@ body.volunteer-home main {
   }
 }
 
+
+/* Hours by team (SL-NEXT-17) */
+.hours-report-month {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+}
+
+.hours-report-month label {
+  margin-bottom: 0;
+}
+
+.hours-report-headline {
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid currentColor;
+}
+
+.hours-report-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.hours-report-table .num {
+  text-align: right;
+}
+
+.hours-report-table td.num {
+  white-space: nowrap;
+}
+
+.hours-report-table tbody th {
+  font-weight: 400;
+}
+
+.hours-report-table tfoot th,
+.hours-report-table tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--border-strong);
+}
+
+.hours-report-pending {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--accent);
+  color: var(--text);
+}
+
+.hours-report-notes {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  max-width: 70ch;
+}
+
+@media (max-width: 40rem) {
+  .hours-report-table {
+    font-size: var(--text-sm);
+  }
+
+  .hours-report-table th,
+  .hours-report-table td {
+    padding-inline: 0.35rem;
+  }
+
+  .hours-report-table thead th {
+    font-size: var(--text-xs);
+    letter-spacing: 0;
+  }
+}

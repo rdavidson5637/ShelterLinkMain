@@ -67,6 +67,7 @@ const {
   getImpactReportCsv,
   getImpactReportPdf,
 } = require('../controllers/impactReportController');
+const { getHoursReport, getHoursReportCsv } = require('../controllers/hoursReportController');
 const {
   getNewsletterAudienceCsv,
   getNewsletterSyncStatus,
@@ -163,6 +164,8 @@ router.get('/stats', isAuthenticated, staffOrAdmin, validateQuery(queries.year),
 router.get('/reports/impact', isAuthenticated, staffOrAdmin, validateQuery(queries.impactReport), getImpactReport);
 router.get('/reports/impact.csv', isAuthenticated, staffOrAdmin, validateQuery(queries.impactReport), getImpactReportCsv);
 router.get('/reports/impact.pdf', isAuthenticated, staffOrAdmin, validateQuery(queries.impactReport), getImpactReportPdf);
+router.get('/reports/hours', isAuthenticated, staffOrAdmin, validateQuery(queries.hoursReport), getHoursReport);
+router.get('/reports/hours.csv', isAuthenticated, staffOrAdmin, validateQuery(queries.hoursReport), getHoursReportCsv);
 router.get('/reports/newsletter-audience.csv', isAuthenticated, staffOrAdmin, getNewsletterAudienceCsv);
 router.get('/reports/newsletter-sync', isAuthenticated, staffOrAdmin, getNewsletterSyncStatus);
 router.post('/reports/newsletter-sync', isAuthenticated, staffOrAdmin, postNewsletterSync);
