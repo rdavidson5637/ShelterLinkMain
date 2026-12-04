@@ -3,6 +3,7 @@
 const ShelterBrand = require('../models/ShelterBrand');
 const { runWithShelter } = require('../utils/shelterContext');
 const { publicShelterId } = require('../middleware/shelter');
+const { isDemoMode, DEMO_PHOTO_PLACEHOLDER } = require('../utils/demoMode');
 
 // ?shelter=<slug> names the shelter; otherwise the session, then Assisi.
 async function inBrandContext(req, fn) {
@@ -15,6 +16,7 @@ async function getBrand(req, res) {
   try {
     const brand = await inBrandContext(req, () => ShelterBrand.getPublicBrand());
     if (!brand || !brand.name) return res.status(404).json({ error: 'Not found' });
+    const demoMode = isDemoMode();
     return res.status(200).json({
       name: brand.name,
       // Lets a page tell whether the slug it asked for was found or fell back.
@@ -22,6 +24,8 @@ async function getBrand(req, res) {
       hasLogo: Boolean(brand.hasLogo),
       primaryColour: brand.primaryColour || null,
       colourTokens: brand.colourTokens || null,
+      demoMode,
+      demoPhotoPlaceholder: demoMode ? DEMO_PHOTO_PLACEHOLDER : null,
     });
   } catch (error) {
     console.error('[Brand] getBrand error:', error.message);

@@ -34,6 +34,12 @@ const { isPlatformOwnerUser } = require('../middleware/platformOwner');
 const twoFactor = require('./twoFactorController');
 const { recordSignInDevice } = require('../utils/deviceSummary');
 const { isBcryptHash } = require('../utils/importedAccount');
+const {
+  isDemoMode,
+  isFictionalDemoEmail,
+  demoManagerEmail,
+  demoVolunteerEmail,
+} = require('../utils/demoMode');
 
 function privacyNoticeAccepted(value) {
   return value === true || value === 'on' || value === 'true';
@@ -266,6 +272,62 @@ async function login(req, res) {
     return completeSignIn(req, res, user, { rememberMe, pushEndpoint, password });
   } catch (error) {
     console.error('[Auth] login error:', error.message);
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+/**
+ * One-click demo sign-in (SL-NEXT-10).
+ * Refused with 404 outside DEMO_MODE=true or on the live production origin,
+ * and refuses any non-fictional email or mismatched role.
+ */
+async function demoLogin(req, res) {
+  if (!isDemoMode()) {
+    return res.status(404).json({ error: 'API endpoint not found' });
+  }
+  if (!isBypass()) return runWithoutShelter(() => demoLogin(req, res));
+  try {
+    const { role, pushEndpoint } = req.body || {};
+    if (role !== 'manager' && role !== 'volunteer') {
+      return res.status(400).json({ error: 'Demo role must be manager or volunteer' });
+    }
+
+    const email = role === 'manager' ? demoManagerEmail() : demoVolunteerEmail();
+    if (!isFictionalDemoEmail(email)) {
+      return res.status(404).json({ error: 'Demo account is not configured' });
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT user_id, first_name, last_name, name, email, password, role, shelter_id, created_at,
+              privacy_notice_version
+       FROM users
+       WHERE lower(email) = lower(?)`,
+      [email]
+    );
+    if (rows.length !== 1) {
+      return res.status(404).json({ error: 'Demo account not found. Run DEMO_MODE=true npm run db:demo first.' });
+    }
+    const user = rows[0];
+    if (!isFictionalDemoEmail(user.email)) {
+      return res.status(403).json({ error: 'Demo login is restricted to fictional demo accounts' });
+    }
+
+    const expectedRoleOk =
+      role === 'manager'
+        ? user.role === 'admin' || user.role === 'staff'
+        : user.role === 'volunteer';
+    if (!expectedRoleOk) {
+      return res.status(403).json({ error: 'Demo account role mismatch' });
+    }
+
+    if (user.shelter_id != null && !isActiveStatus(await shelterStatus(user.shelter_id))) {
+      return res.status(403).json({ error: SUSPENDED_MESSAGE, code: 'shelter_suspended' });
+    }
+
+    return completeSignIn(req, res, user, { rememberMe: false, pushEndpoint });
+  } catch (error) {
+    console.error('[Auth] demoLogin error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -635,6 +697,7 @@ module.exports = {
   register,
   registerAdmin,
   login,
+  demoLogin,
   logout,
   logoutAll,
   getCurrentUser,

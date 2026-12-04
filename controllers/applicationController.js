@@ -28,6 +28,7 @@ const waitlistOffers = require('../utils/waitlistOffers');
 const { isStaffOrAdmin } = require('../middleware/auth');
 const { isTestOrE2EOpportunity } = require('../utils/testOpportunityGuard');
 const { markClosedShifts } = require('./closureController');
+const { isDemoMode } = require('../utils/demoMode');
 
 function ensureAuthenticated(req, res) {
   if (!req.session || !req.session.userId) {
@@ -654,9 +655,14 @@ async function markNoShowContacted(req, res) {
 function isWithinCheckInWindow(opportunityStart, now = new Date()) {
   const start = new Date(opportunityStart);
   if (Number.isNaN(start.getTime())) return false;
-  const windowStart = new Date(start.getTime() - 60 * 60 * 1000);
   const endOfDay = new Date(start);
   endOfDay.setHours(23, 59, 59, 999);
+  if (isDemoMode()) {
+    const startOfDay = new Date(start);
+    startOfDay.setHours(0, 0, 0, 0);
+    return now >= startOfDay && now <= endOfDay;
+  }
+  const windowStart = new Date(start.getTime() - 60 * 60 * 1000);
   return now >= windowStart && now <= endOfDay;
 }
 

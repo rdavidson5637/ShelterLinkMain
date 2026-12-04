@@ -75,6 +75,13 @@ const login = z
   })
   .strict();
 
+const demoLogin = z
+  .object({
+    role: z.enum(['manager', 'volunteer']),
+    pushEndpoint: optStr(2000),
+  })
+  .strict();
+
 const changePassword = z
   .object({
     currentPassword: str(200),
@@ -1036,6 +1043,7 @@ const bodies = {
   privacyNotice,
   registerAdmin,
   login,
+  demoLogin,
   twoFactorVerify,
   twoFactorSetup,
   twoFactorEnable,

@@ -14,6 +14,7 @@ const {
   sitemapUrlsForShelters,
   buildRobotsTxt,
 } = require('../utils/seo');
+const { isDemoMode } = require('../utils/demoMode');
 
 async function listActiveShelters() {
   const [rows] = await runWithoutShelter(() => pool.execute(
@@ -42,7 +43,9 @@ async function getSitemap(req, res) {
 }
 
 function getRobots(req, res) {
-  const body = buildRobotsTxt(publicOrigin());
+  const body = isDemoMode()
+    ? 'User-agent: *\nDisallow: /\n'
+    : buildRobotsTxt(publicOrigin());
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(body);
