@@ -5041,3 +5041,530 @@ body.staff-app .today-heatmap-table thead th {
     margin-top: 0;
   }
 }
+
+/* --------------------------------------------------------------------------
+   SL-NEXT-12: Volunteer home ("My shifts") — mobile-first, one-tap actions
+   -------------------------------------------------------------------------- */
+body.volunteer-home main {
+  padding-bottom: 5.5rem;
+}
+
+.my-shifts-main {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.my-shifts-main .announcement-home-list li {
+  list-style: none;
+}
+
+.my-shifts-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1.25rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.my-shifts-header h1 {
+  font-family: var(--font-display);
+  margin: 0 0 0.2rem;
+}
+
+.my-shifts-subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.my-shifts-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+}
+
+.my-shifts-quick-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--green);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: var(--transition);
+}
+
+.my-shifts-quick-links a:hover,
+.my-shifts-quick-links a:focus-visible {
+  color: var(--green-hover);
+  border-bottom-color: var(--green-hover);
+}
+
+.my-shifts-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+  margin-bottom: 1.25rem;
+}
+
+.my-shifts-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.my-shifts-column > section {
+  margin: 0;
+  min-width: 0;
+}
+
+.my-next-shift {
+  margin: 0;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--green);
+  min-width: 0;
+}
+
+.my-shifts-panel {
+  margin: 0;
+  padding: 1.15rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.my-shifts-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.my-shifts-section-head > div {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.my-shifts-section-head h2 {
+  font-family: var(--font-display);
+  margin: 0 0 0.1rem;
+  font-size: var(--text-lg);
+}
+
+.my-shifts-section-head .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--green);
+  text-decoration: none;
+}
+
+.my-shifts-section-head .text-link:hover,
+.my-shifts-section-head .text-link:focus-visible {
+  color: var(--green-hover);
+  text-decoration: underline;
+}
+
+.my-shifts-summary {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.my-next-shift-title {
+  margin: 0 0 0.3rem;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.my-next-shift-when {
+  margin: 0 0 0.2rem;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.my-next-shift-where {
+  margin: 0 0 0.4rem;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.my-shift-code {
+  margin: 0.25rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.my-shift-code code {
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+
+.my-shift-note {
+  margin: 0.35rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.my-shifts-empty {
+  margin: 0;
+  padding: 0.65rem 0 0.15rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.my-shift-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border);
+  background: var(--page-bg);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.my-shift-tag--today,
+.my-shift-tag--confirmed,
+.my-shift-tag--checked_in,
+.my-shift-tag--done {
+  background: var(--green-tint);
+  border-color: var(--green-tint-border);
+  color: var(--green);
+}
+
+.my-shift-tag--pending,
+.my-shift-tag--cover {
+  background: var(--warning-tint);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
+.my-shift-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.my-shift-list li {
+  list-style: none;
+}
+
+.my-shift-row {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.my-shift-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0.15rem;
+}
+
+.my-shift-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.6rem;
+}
+
+.my-shift-row-title {
+  font-weight: 700;
+  font-size: var(--text-md);
+  color: var(--text);
+  line-height: 1.25;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.my-shift-row-meta {
+  margin: 0.25rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.my-shift-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.my-shift-actions--hero {
+  margin-top: 1rem;
+}
+
+.my-shift-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  min-width: 44px;
+  padding: 0.65rem 1.2rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: var(--transition);
+}
+
+.my-shift-actions--hero .my-shift-btn {
+  min-height: 52px;
+  font-size: 1.05rem;
+  padding: 0.75rem 1.35rem;
+}
+
+.my-shift-btn--primary,
+.my-shift-btn--claim {
+  background: var(--green);
+  border: 1px solid var(--green);
+  color: var(--on-primary);
+}
+
+.my-shift-btn--primary:hover,
+.my-shift-btn--primary:focus-visible,
+.my-shift-btn--claim:hover,
+.my-shift-btn--claim:focus-visible {
+  background: var(--green-hover);
+  border-color: var(--green-hover);
+  color: var(--on-primary);
+}
+
+.my-shift-btn--cancel.secondary {
+  background: var(--surface);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+}
+
+.my-shift-btn--cancel.secondary:hover,
+.my-shift-btn--cancel.secondary:focus-visible {
+  background: var(--danger-tint);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.my-shift-btn--secondary.secondary {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.my-shift-btn--secondary.secondary:hover,
+.my-shift-btn--secondary.secondary:focus-visible {
+  background: var(--page-bg);
+  border-color: var(--text-secondary);
+  color: var(--text);
+}
+
+.my-shift-btn[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.my-shifts-more {
+  margin: 0.5rem 0 1.5rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.my-shifts-more-summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.my-shifts-more[open] > .my-shifts-more-summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.my-shifts-more-body {
+  padding: 1.15rem 1.1rem 1rem;
+}
+
+.my-shifts-more-body > section:last-child {
+  margin-bottom: 0;
+}
+
+/* Readable bottom confirmation and Undo bar */
+.shift-feedback-bar {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  z-index: 1200;
+  max-width: 36rem;
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 0.9rem;
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--green);
+}
+
+.shift-feedback-bar[hidden] {
+  display: none;
+}
+
+.shift-feedback-bar[data-tone='success'] {
+  background: var(--green-tint);
+  border-color: var(--green);
+  color: var(--text);
+}
+
+.shift-feedback-bar[data-tone='undo'] {
+  background: var(--warning-tint);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
+.shift-feedback-bar[data-tone='error'] {
+  background: var(--danger-tint);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.shift-feedback-text {
+  margin: 0;
+  flex: 1 1 12rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: inherit;
+  max-width: none;
+}
+
+.shift-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.shift-feedback-undo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 5.5rem;
+  padding: 0.5rem 1rem;
+  margin: 0;
+  background: var(--green);
+  border: 1px solid var(--green);
+  color: var(--on-primary);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.shift-feedback-undo:hover,
+.shift-feedback-undo:focus-visible {
+  background: var(--green-hover);
+  border-color: var(--green-hover);
+  color: var(--on-primary);
+}
+
+.shift-feedback-undo[hidden] {
+  display: none;
+}
+
+.shift-feedback-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.45rem 0.75rem;
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.shift-feedback-close:hover,
+.shift-feedback-close:focus-visible {
+  background: var(--page-bg);
+  color: var(--text);
+}
+
+@media (max-width: 60rem) {
+  .my-shifts-board {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .my-next-shift,
+  .my-shifts-panel {
+    padding: 1rem;
+  }
+
+  .my-shift-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.65rem;
+  }
+
+  .my-shift-actions .my-shift-btn {
+    width: 100%;
+  }
+
+  .shift-feedback-bar {
+    left: 0.5rem;
+    right: 0.5rem;
+    padding: 0.85rem 0.9rem;
+  }
+
+  .shift-feedback-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .shift-feedback-undo {
+    flex: 1 1 auto;
+  }
+}

@@ -53,7 +53,7 @@ export const ADMIN_INSIGHT = [
 
 /** Daily volunteer destinations — stay visible in the top bar. */
 export const VOLUNTEER_PRIMARY = [
-  { id: 'dashboard', label: 'Home', href: '/pages/volunteer/dashboard.html' },
+  { id: 'dashboard', label: 'My shifts', href: '/pages/volunteer/dashboard.html' },
   { id: 'browse', label: 'Find shifts', href: '/pages/volunteer/browse-shifts.html' },
   { id: 'calendar', label: 'Calendar', href: '/pages/volunteer/calendar.html' },
   { id: 'messages', label: 'Messages', href: '/pages/volunteer/messages.html' },

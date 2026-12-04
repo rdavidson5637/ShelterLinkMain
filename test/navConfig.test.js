@@ -57,7 +57,7 @@ test('volunteer nav keeps daily items primary and tucks the rest under More', as
   );
   assert.deepEqual(
     VOLUNTEER_PRIMARY.map((item) => item.label),
-    ['Home', 'Find shifts', 'Calendar', 'Messages']
+    ['My shifts', 'Find shifts', 'Calendar', 'Messages']
   );
   assert.deepEqual(
     VOLUNTEER_MORE.map((item) => item.label),
