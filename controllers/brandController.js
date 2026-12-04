@@ -24,6 +24,8 @@ async function getBrand(req, res) {
       hasLogo: Boolean(brand.hasLogo),
       primaryColour: brand.primaryColour || null,
       colourTokens: brand.colourTokens || null,
+      // 'accessni' | 'dbs' | 'either': which vetting scheme name to show (SL-NEXT-20).
+      vettingScheme: brand.vettingScheme || 'either',
       demoMode,
       demoPhotoPlaceholder: demoMode ? DEMO_PHOTO_PLACEHOLDER : null,
     });

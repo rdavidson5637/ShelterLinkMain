@@ -9,6 +9,7 @@ import {
   normalisePipelineResponse,
   filterPipelineApplicants,
 } from '../utils/onboardingPipelineModel.js';
+import { currentVettingScheme, loadVettingScheme } from '../utils/vettingScheme.js';
 
 const messageEl = document.getElementById('message');
 const glanceInProgressEl = document.getElementById('glanceInProgress');
@@ -209,7 +210,7 @@ function createApplicantRow(applicant, { compact = false } = {}) {
     main.appendChild(reasonEl);
   }
 
-  const facts = buildEvidenceFacts(applicant);
+  const facts = buildEvidenceFacts(applicant, currentVettingScheme());
   if (facts.length) {
     const factsEl = document.createElement('p');
     factsEl.className = 'onboarding-facts';
@@ -456,6 +457,7 @@ async function init() {
     return;
   }
   applyRoleVisibility(user);
+  await loadVettingScheme();
   bindFilters();
 
   if (logoutButton) {

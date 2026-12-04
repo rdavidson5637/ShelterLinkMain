@@ -787,7 +787,8 @@ test('staff email lists accepted shifts whose check does not cover the date', as
     assert.match(html, /&lt;Bea&gt;/);
     assert.match(html, /Kennel &lt;shift&gt;/);
     assert.match(html, /2099-06-01/);
-    assert.match(html, /accessni basic/);
+    // No shelter regulator in the mock, so both scheme names show (SL-NEXT-20).
+    assert.match(html, /AccessNI \/ DBS Basic/);
     assert.equal(html.includes('<Bea>'), false);
     assert.equal(html.includes('SECRET-REF'), false);
     assert.equal(html.includes('SECRET-NOTES'), false);

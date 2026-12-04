@@ -3,6 +3,8 @@
  * Shared between frontend/js/admin/onboarding.js, volunteer dashboard, and unit tests.
  */
 
+import { schemeName } from './vettingScheme.js';
+
 export const PIPELINE_STAGES = [
   {
     key: 'applied',
@@ -65,7 +67,9 @@ export function buildStageSteps(stageIndex, visibleStage) {
   }));
 }
 
-export function buildEvidenceFacts(applicant) {
+export function buildEvidenceFacts(applicant, vettingScheme = 'either') {
+  // Scheme name follows the shelter's location (SL-NEXT-20).
+  const scheme = schemeName(vettingScheme);
   const ev = (applicant && applicant.evidence) || {};
   const facts = [];
 
@@ -110,9 +114,9 @@ export function buildEvidenceFacts(applicant) {
   if (Number(ev.flagged_checks) > 0) {
     facts.push('Background check flagged');
   } else if (Number(ev.clear_checks) > 0) {
-    facts.push('AccessNI clear');
+    facts.push(`${scheme} clear`);
   } else if (Number(ev.pending_checks) > 0) {
-    facts.push('AccessNI pending');
+    facts.push(`${scheme} pending`);
   }
 
   if (ev.buddy_name) {

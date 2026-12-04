@@ -54,7 +54,7 @@ function registerAllJobs() {
   scheduler.registerJob('messageDigest', '25 * * * *', () => forEachShelter(() => runMessageDigest()));
   // Daily: email post-shift feedback links for opportunities from yesterday.
   scheduler.registerJob('feedbackRequests', '30 8 * * *', () => forEachShelter(() => runFeedbackRequests()));
-  // Daily: expire AccessNI checks / reference tokens; warn staff 60 days out.
+  // Daily: expire AccessNI / DBS checks and reference tokens; warn staff 60 days out.
   scheduler.registerJob('backgroundCheckExpiry', '0 7 * * *', () => forEachShelter(() => runBackgroundCheckExpiry()));
   // Monday 07:00: weekly volunteer digest (shifts, open matches, fosters, unread).
   scheduler.registerJob('weeklyDigest', '0 7 * * 1', () => forEachShelter(() => runWeeklyDigest()));
