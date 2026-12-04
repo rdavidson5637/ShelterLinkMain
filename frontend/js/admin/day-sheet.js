@@ -156,7 +156,11 @@ async function init() {
     return;
   }
   applyRoleVisibility(user);
-  if (sheetDateInput) sheetDateInput.value = todayIso();
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get('date');
+  const initialDate =
+    fromQuery && /^\d{4}-\d{2}-\d{2}$/.test(fromQuery) ? fromQuery : todayIso();
+  if (sheetDateInput) sheetDateInput.value = initialDate;
   loadButton?.addEventListener('click', () => loadSheet().catch(() => {}));
   printButton?.addEventListener('click', () => window.print());
   logoutButton?.addEventListener('click', () => logout());

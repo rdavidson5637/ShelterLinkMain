@@ -89,7 +89,7 @@ test('admin dashboard is metric-strip + tables, not a card grid of stats', () =>
   assert.match(html, /id="recentApplicationsTable"/);
   assert.match(html, /class="action-list"/);
   assert.doesNotMatch(html, /renderStatCards|class="stats-grid"/);
-  assert.match(html, /<h1>Admin dashboard<\/h1>/);
+  assert.match(html, /<h1>Today<\/h1>/);
 });
 
 test('staff list pages keep a table-first layout with page ledes', () => {
