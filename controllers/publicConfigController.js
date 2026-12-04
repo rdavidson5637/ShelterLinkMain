@@ -34,13 +34,14 @@ function demoAccounts() {
 function getPublicConfig(req, res) {
   const demoMode = isDemoMode();
   if (demoMode) {
+    const demoLogins = demoLoginOptions();
     return res.status(200).json({
       demoMode: true,
-      oneClickDemo: true,
+      oneClickDemo: demoLogins.length > 0,
       demoShelterName: DEMO_SHELTER_NAME,
       demoPhotoPlaceholder: DEMO_PHOTO_PLACEHOLDER,
       showDemoHints: true,
-      demoLogins: demoLoginOptions(),
+      demoLogins,
       accounts: [],
     });
   }

@@ -34,6 +34,15 @@ const {
   formatUrgentCoverCard,
 } = require('../utils/urgentCover');
 
+/** Undo a dedupe claim when the post it guarded did not go through. */
+async function releaseJobClaim(jobName, runKey) {
+  try {
+    await pool.execute(`DELETE FROM job_runs WHERE job_name = ? AND run_key = ?`, [jobName, runKey]);
+  } catch (error) {
+    console.error('[UrgentCover] could not release claim:', error.message);
+  }
+}
+
 function parsePositiveInt(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
@@ -297,6 +306,7 @@ async function postUrgentCoverCard(req, res) {
     const dayKey = new Date().toISOString().slice(0, 10);
     let targetOpp = null;
     let createdNew = false;
+    let changes = null;
 
     if (existingId) {
       const existing = await Opportunity.findById(existingId);
@@ -315,7 +325,32 @@ async function postUrgentCoverCard(req, res) {
         });
       }
 
-      const startDay = toDateOnly(body.start_date || existing.start_date);
+      // Work out and validate every change BEFORE claiming today's dedupe key,
+      // so a rejected request never burns the one post allowed per day.
+      const edits = {};
+      for (const field of ['title', 'location', 'start_date', 'end_date']) {
+        if (typeof body[field] === 'string' && body[field].trim()) {
+          edits[field] = body[field].trim();
+        }
+      }
+      const effectiveStart = edits.start_date || existing.start_date;
+      const effectiveEnd = edits.end_date || existing.end_date;
+      for (const field of ['start_date', 'end_date']) {
+        if (edits[field] && Number.isNaN(new Date(edits[field]).getTime())) {
+          return res.status(400).json({ error: 'Start and end times must be valid dates.' });
+        }
+      }
+      if (effectiveStart && effectiveEnd && new Date(effectiveStart) > new Date(effectiveEnd)) {
+        return res.status(400).json({ error: 'End time must be on or after start time.' });
+      }
+      if (
+        (edits.start_date || edits.end_date) &&
+        !Opportunity.isUpcoming({ start_date: effectiveStart, end_date: effectiveEnd })
+      ) {
+        return res.status(400).json({ error: 'Urgent cover shifts must be upcoming.' });
+      }
+
+      const startDay = toDateOnly(effectiveStart);
       if (startDay) {
         const closedHit = await firstClosedDay([startDay]);
         if (closedHit) {
@@ -326,44 +361,88 @@ async function postUrgentCoverCard(req, res) {
         }
       }
 
-      const claimed = await claimJobRun('urgentCoverBroadcast', `opp:${existingId}:${dayKey}`);
+      // Never shrink the shift: places already open stay open. Only raise the
+      // capacity when the places asked for are not already available.
+      const filled = Math.max(0, Number(existing.spots_filled || 0));
+      const currentMax = Math.max(0, Number(existing.max_volunteers) || 0);
+      const newMax = Math.max(currentMax, filled + placesNeeded);
+
+      const runKey = `opp:${existingId}:${dayKey}`;
+      const claimed = await claimJobRun('urgentCoverBroadcast', runKey);
       if (!claimed) {
         return res.status(429).json({
           error: 'Urgent cover was already posted for this shift in the last 24 hours.',
         });
       }
 
-      const filled = Math.max(0, Number(existing.spots_filled || 0));
-      const newMax = filled + placesNeeded;
-      const updatePatch = { max_volunteers: newMax };
-      if (typeof body.title === 'string' && body.title.trim()) {
-        updatePatch.title = body.title.trim();
-      }
-      if (typeof body.location === 'string' && body.location.trim()) {
-        updatePatch.location = body.location.trim();
-      }
-      if (typeof body.start_date === 'string' && body.start_date.trim()) {
-        updatePatch.start_date = body.start_date.trim();
-      }
-      if (typeof body.end_date === 'string' && body.end_date.trim()) {
-        updatePatch.end_date = body.end_date.trim();
-      }
-      if (updatePatch.start_date && updatePatch.end_date) {
-        if (new Date(updatePatch.start_date) > new Date(updatePatch.end_date)) {
-          return res.status(400).json({ error: 'End time must be on or after start time.' });
+      // Capacity, qualifications and the urgent flag change together or not at all.
+      let flagged = false;
+      let addedQualIds = [];
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+
+        const setParts = ['max_volunteers = ?'];
+        const setValues = [newMax];
+        for (const field of ['title', 'location', 'start_date', 'end_date']) {
+          if (edits[field] !== undefined) {
+            setParts.push(`${field} = ?`);
+            setValues.push(edits[field]);
+          }
         }
+        await connection.execute(
+          `UPDATE opportunities SET ${setParts.join(', ')} WHERE opportunity_id = ?`,
+          [...setValues, existingId]
+        );
+
+        // Add the chosen qualifications to the shift without removing any it
+        // already requires, so posting urgent cover can only tighten who may
+        // book it, never silently loosen it.
+        const [beforeRows] = await connection.execute(
+          `SELECT qualification_id FROM opportunity_qualifications WHERE opportunity_id = ?`,
+          [existingId]
+        );
+        const before = new Set((beforeRows || []).map((r) => Number(r.qualification_id)));
+        addedQualIds = qualIds.filter((id) => !before.has(id));
+        const placeholders = qualIds.map(() => '(?, ?)').join(', ');
+        await connection.execute(
+          `INSERT INTO opportunity_qualifications (opportunity_id, qualification_id) VALUES ${placeholders} ON CONFLICT (opportunity_id, qualification_id) DO NOTHING`,
+          qualIds.flatMap((qid) => [existingId, qid])
+        );
+
+        const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        const [flagResult] = await connection.execute(
+          `UPDATE opportunities SET is_urgent = 1, urgent_flagged_at = ? WHERE opportunity_id = ? AND (urgent_flagged_at IS NULL OR urgent_flagged_at <= (?::timestamp - interval '24 hours'))`,
+          [stamp, existingId, stamp]
+        );
+        flagged = Boolean(flagResult && flagResult.affectedRows);
+        if (!flagged) {
+          await connection.rollback();
+        } else {
+          await connection.commit();
+        }
+      } catch (txError) {
+        try { await connection.rollback(); } catch { /* already aborted */ }
+        await releaseJobClaim('urgentCoverBroadcast', runKey);
+        throw txError;
+      } finally {
+        connection.release();
       }
 
-      await Opportunity.update(existingId, updatePatch);
-      await Qualification.setRequiredForOpportunity(existingId, qualIds);
-
-      const flagged = await Opportunity.flagUrgentIfAllowed(existingId);
       if (!flagged) {
         return res.status(429).json({
           error: 'Urgent cover was already posted for this shift in the last 24 hours.',
         });
       }
-      targetOpp = flagged;
+      targetOpp = await Opportunity.findById(existingId);
+      if (!targetOpp) {
+        return res.status(404).json({ error: 'Opportunity not found' });
+      }
+      changes = {
+        max_volunteers: { from: currentMax, to: newMax },
+        added_qualification_ids: addedQualIds,
+        edited_fields: Object.keys(edits),
+      };
     } else {
       const title = String(body.title || '').trim();
       const startDate = String(body.start_date || '').trim();
@@ -476,6 +555,7 @@ async function postUrgentCoverCard(req, res) {
       recipients: recipients.length,
       sent,
       failed,
+      changes,
       push: delivery.push,
       skippedQuiet: delivery.skippedQuiet || 0,
       skippedPref: delivery.skippedPref || 0,
