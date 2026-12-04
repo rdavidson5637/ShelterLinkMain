@@ -31,13 +31,22 @@ const FICTIONAL_EMAIL_SQL =
   "lower(email) NOT LIKE '%@example.com' AND lower(email) NOT LIKE '%@shelterlink.org'";
 
 function isProductionOrigin(env = process.env) {
-  const url = String(env.APP_URL || '').trim().toLowerCase();
-  if (!url) return false;
-  return /(^|\/\/)(www\.)?shelterlink\.online(\/|$|:)/.test(url);
+  try {
+    const hostname = new URL(String(env.APP_URL || '').trim()).hostname.toLowerCase().replace(/\.$/, '');
+    return hostname === 'shelterlink.online' || hostname.endsWith('.shelterlink.online');
+  } catch {
+    return false;
+  }
 }
 
 function isDemoMode(env = process.env) {
   if (String(env.DEMO_MODE || '').trim().toLowerCase() !== 'true') {
+    return false;
+  }
+  try {
+    const url = new URL(String(env.APP_URL || '').trim());
+    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) return false;
+  } catch {
     return false;
   }
   if (isProductionOrigin(env)) {
@@ -99,10 +108,13 @@ function demoLoginOptions(env = process.env) {
  */
 function resolveSetupMode({ args = [], env = process.env } = {}) {
   const demo = args.includes('--demo');
-  const isProduction = env.NODE_ENV === 'production';
+  const isProduction = String(env.NODE_ENV || '').trim().toLowerCase() === 'production';
   const forced = args.includes('--force');
 
   if (demo) {
+    if (isProduction) {
+      return { ok: false, error: 'Refusing to load demo data when NODE_ENV=production.' };
+    }
     if (isProductionOrigin(env)) {
       return {
         ok: false,
