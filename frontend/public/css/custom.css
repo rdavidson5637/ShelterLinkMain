@@ -789,31 +789,55 @@ section {
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  min-height: 14rem;
-  display: grid;
-  place-items: center;
-  padding: 1.25rem;
-  aspect-ratio: 4 / 3;
+  border: 0;
+  border-left: 3px solid var(--green);
+  background: transparent;
+  padding: 0.25rem 0 0.25rem 1rem;
+  align-self: end;
 }
 
-.hero-media-placeholder {
-  text-align: center;
+.hero .hero-photo-note {
+  text-align: left;
   color: var(--text-secondary);
   font-size: var(--text-sm);
-  max-width: 18rem;
+  max-width: 34ch;
   margin: 0;
   line-height: var(--leading-body);
 }
 
-.hero-media-placeholder strong {
+.hero .hero-photo-note strong {
   display: block;
   color: var(--text);
   font-family: var(--font-display);
   font-size: var(--text-md);
   font-weight: 600;
   margin-bottom: 0.35rem;
+}
+
+.hero-media--photo {
+  border-left: 0;
+  padding: 0;
+}
+
+.hero-media-figure {
+  margin: 0;
+}
+
+.hero-media-img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.hero-media-credit {
+  margin-top: 0.5rem;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.4;
 }
 
 @media (min-width: 768px) {
@@ -931,6 +955,16 @@ section {
 .how-it-works li strong {
   display: block;
   color: var(--text);
+}
+
+.try-guide-action {
+  margin: 1rem 0 0;
+}
+
+.try-guide-action .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .choice-list {

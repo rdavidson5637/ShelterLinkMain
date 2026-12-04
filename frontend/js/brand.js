@@ -1,4 +1,8 @@
 import { withShelterQuery } from './shelterSlug.js';
+import {
+  resolveHeroPhotoState,
+  buildTryInFiveGuide,
+} from './utils/landingPageModel.js';
 
 let pending = null;
 
@@ -126,19 +130,71 @@ function applyDemoModeUi(brand) {
       document.body.prepend(banner);
     }
   }
+}
 
-  const placeholder = brand.demoPhotoPlaceholder;
-  if (placeholder) {
-    const media = document.querySelector('.hero-media');
-    const text = document.querySelector('.hero-media-placeholder');
-    if (media && placeholder.ariaLabel) {
-      media.setAttribute('aria-label', placeholder.ariaLabel);
+function applyLandingPageUi(brand) {
+  if (typeof document === 'undefined') return;
+
+  const media = document.querySelector('.hero-media');
+  if (media) {
+    const state = resolveHeroPhotoState(brand);
+    media.replaceChildren();
+    media.classList.toggle('hero-media--photo', state.mode === 'photo');
+    if (state.ariaLabel) {
+      media.setAttribute('aria-label', state.ariaLabel);
     }
-    if (text && placeholder.heading && placeholder.body) {
-      text.replaceChildren();
+    if (state.mode === 'photo') {
+      const figure = document.createElement('figure');
+      figure.className = 'hero-media-figure';
+      const img = document.createElement('img');
+      img.className = 'hero-media-img';
+      img.src = state.src;
+      img.alt = state.alt;
+      img.loading = 'eager';
+      img.decoding = 'async';
+      const caption = document.createElement('figcaption');
+      caption.className = 'hero-media-credit';
+      caption.textContent = `Photo: ${state.credit}`;
+      figure.append(img, caption);
+      media.appendChild(figure);
+    } else {
+      const note = document.createElement('p');
+      note.className = 'hero-photo-note';
+      note.id = 'heroPhotoNote';
       const strong = document.createElement('strong');
-      strong.textContent = placeholder.heading;
-      text.append(strong, document.createTextNode(placeholder.body));
+      strong.textContent = state.heading;
+      note.append(strong, document.createTextNode(state.body));
+      media.appendChild(note);
+    }
+  }
+
+  const guideSection = document.getElementById('tryInFive');
+  if (guideSection) {
+    const guide = buildTryInFiveGuide(brand);
+    const heading = document.getElementById('tryInFiveHeading');
+    if (heading) heading.textContent = guide.heading;
+    const intro = document.getElementById('tryInFiveIntro');
+    if (intro) intro.textContent = guide.intro;
+    const list = document.getElementById('tryInFiveSteps');
+    if (list) {
+      list.replaceChildren();
+      for (const step of guide.steps) {
+        const li = document.createElement('li');
+        li.dataset.tryStep = step.id;
+        const wrap = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = step.title;
+        const span = document.createElement('span');
+        span.textContent = step.body;
+        wrap.append(strong, span);
+        li.appendChild(wrap);
+        list.appendChild(li);
+      }
+    }
+    const cta = document.getElementById('tryInFiveCta');
+    if (cta) {
+      cta.textContent = guide.ctaLabel;
+      cta.href = guide.ctaHref;
     }
   }
 }
@@ -156,6 +212,7 @@ export function applyShelterBrand(brand) {
 
   applyColourTokens(brand.colourTokens || null);
   applyDemoModeUi(brand);
+  applyLandingPageUi(brand);
 
   if (!brand.hasLogo) return;
   const logoUrl = brand.logoUrl || withShelterQuery('/api/public/brand/logo');

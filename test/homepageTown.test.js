@@ -27,7 +27,8 @@ test('homepage hero does not name a town', () => {
   assert.doesNotMatch(hero[1], /\bin Belfast\b/i);
   assert.match(hero[1], /Browse open shifts, apply to help/);
   assert.match(hero[1], /Become a volunteer/);
-  assert.match(hero[1], /Shelter photo to come/);
+  assert.doesNotMatch(hero[1], /Shelter photo to come/);
+  assert.match(hero[1], /written permission/i);
 });
 
 test('no public page hard-codes Belfast', () => {
