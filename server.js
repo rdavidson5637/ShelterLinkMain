@@ -63,7 +63,7 @@ app.get('/public/js/auth.js', (req, res) => {
 });
 
 const swSource = fs.readFileSync(path.join(__dirname, 'frontend', 'sw.js'), 'utf8');
-const swBody = buildServiceWorker(swSource, getSwVersion());
+const swBody = buildServiceWorker(swSource, getSwVersion(), fs.readFileSync(path.join(__dirname, 'frontend', 'offline.html'), 'utf8'));
 app.get('/sw.js', (req, res) => {
   res.set({
     'Content-Type': 'application/javascript; charset=utf-8',

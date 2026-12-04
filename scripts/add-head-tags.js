@@ -4,7 +4,6 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', 'frontend');
-const SKIP = new Set(['kiosk.html']);
 
 const TAGS = [
   '<link rel="manifest" href="/public/manifest.webmanifest" />',
@@ -64,12 +63,17 @@ function transform(html) {
 }
 
 function main() {
-  const files = walk(ROOT).filter((file) => !SKIP.has(path.basename(file)));
+  const files = walk(ROOT);
+  let missing = false;
   for (const file of files) {
     const html = fs.readFileSync(file, 'utf8');
     const next = transform(html);
-    if (next !== html) fs.writeFileSync(file, next);
+    if (next !== html) {
+      if (process.argv.includes('--check')) { console.error(`Missing PWA head tags: ${file}`); missing = true; }
+      else fs.writeFileSync(file, next);
+    }
   }
+  if (missing) process.exitCode = 1;
 }
 
 main();
