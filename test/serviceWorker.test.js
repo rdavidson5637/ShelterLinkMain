@@ -37,30 +37,9 @@ test('getSwVersion env precedence uses RENDER_GIT_COMMIT first 12 chars', () => 
   });
 });
 
-test('frontend/sw.js contains version token, never-cache prefixes, and not /public/sw.js', () => {
+test('worker bypasses all API requests and keeps HTML out of precache', () => {
   assert.match(source, /__SW_VERSION__/);
-  assert.equal(source.includes('/public/sw.js'), false);
-  for (const prefix of [
-    '/api/auth/',
-    '/api/admin/',
-    '/api/kiosk/',
-    '/api/incidents/',
-    '/api/vetting/',
-    '/api/documents/',
-    '/api/export/',
-    '/api/push/',
-  ]) {
-    assert.ok(source.includes(prefix), prefix);
-  }
-  assert.ok(source.includes('/api/auth/me'));
-  assert.ok(source.includes('/api/applications/my-applications'));
-  assert.ok(source.includes('/api/volunteer/profile'));
-});
-
-test('frontend/sw.js never caches invite page navigations', () => {
-  assert.match(source, /NEVER_CACHE_PAGES = \['\/invite'\]/);
-  const navigate = source.indexOf("request.mode === 'navigate'");
-  const skip = source.indexOf('isNeverCachePage(url.pathname)', navigate);
-  const cachePage = source.indexOf('networkFirstPage(request)', navigate);
-  assert.ok(navigate > 0 && skip > navigate && skip < cachePage, 'invite pages return before the pages cache');
+  assert.match(source, /url\.pathname\.startsWith\('\/api\/'\)/);
+  assert.doesNotMatch(source, /API_CACHE|networkFirstApi|PAGES_CACHE|cache\.put\(request/);
+  assert.doesNotMatch(source, /['"]\/offline\.html['"]/);
 });

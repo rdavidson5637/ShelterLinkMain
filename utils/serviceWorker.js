@@ -9,9 +9,9 @@ function sanitiseSwVersion(value) {
   return cleaned || LOAD_TIME;
 }
 
-function buildServiceWorker(source, version) {
+function buildServiceWorker(source, version, offlineHtml = '') {
   const token = sanitiseSwVersion(version);
-  return String(source).replace(/__SW_VERSION__/g, token);
+  return String(source).replace(/__SW_VERSION__/g, token).replace('__OFFLINE_HTML__', () => JSON.stringify(offlineHtml));
 }
 
 function getSwVersion() {

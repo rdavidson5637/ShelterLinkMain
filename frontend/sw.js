@@ -1,11 +1,9 @@
-/* ShelterLink service worker — root scope, versioned caches. */
+/* ShelterLink service worker — root scope, versioned static cache. */
 const CACHE_VERSION = 'shelterlink-__SW_VERSION__';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
-const PAGES_CACHE = `${CACHE_VERSION}-pages`;
-const API_CACHE = `${CACHE_VERSION}-api`;
-
+// The document is shipped with the worker, not stored as a Cache Storage entry.
+const OFFLINE_HTML = __OFFLINE_HTML__;
 const PRECACHE_URLS = [
-  '/offline.html',
   '/public/css/custom.css',
   '/public/icons/icon-192.png',
   '/public/icons/icon-512.png',
@@ -18,196 +16,56 @@ const PRECACHE_URLS = [
   '/public/css/vendor/pico-2.1.1.min.css',
 ];
 
-const NETWORK_FIRST_API = [
-  '/api/opportunities',
-  '/api/stats/me',
-  '/api/auth/me',
-  '/api/applications/my-applications',
-  '/api/volunteer/profile',
-];
-
-const NEVER_CACHE_API = [
-  '/api/auth/',
-  '/api/admin/',
-  '/api/kiosk/',
-  '/api/incidents/',
-  '/api/vetting/',
-  '/api/documents/',
-  '/api/export/',
-  '/api/push/',
-];
-
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(STATIC_CACHE);
+    for (const url of PRECACHE_URLS) {
+      const response = await fetch(url, { redirect: 'error' });
+      const type = response.headers.get('content-type') || '';
+      if (!response.ok || /(?:text\/html|application\/json)/i.test(type)) {
+        throw new Error(`Invalid static asset: ${url}`);
+      }
+      await cache.put(url, response);
+    }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => !key.startsWith(CACHE_VERSION))
-            .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key !== STATIC_CACHE).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('message', (event) => {
-  const data = event.data || {};
-  if (data.type !== 'CLEAR_USER_CACHE') return;
-  const done = caches.delete(API_CACHE);
-  if (event.ports && event.ports[0]) {
-    event.waitUntil(
-      done.then(() => event.ports[0].postMessage({ ok: true })).catch(() => {
-        event.ports[0].postMessage({ ok: false });
-      })
-    );
-  }
+  if (!event.data || event.data.type !== 'CLEAR_USER_CACHE') return;
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+      if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: true });
+    } catch (_) {
+      if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: false });
+    }
+  })());
 });
-
-function isNeverCacheApi(pathname) {
-  if (pathname === '/api/auth/me') return false;
-  return NEVER_CACHE_API.some((prefix) => pathname.startsWith(prefix));
-}
-
-const NEVER_CACHE_PAGES = ['/invite'];
-
-function isNeverCachePage(pathname) {
-  return NEVER_CACHE_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
-}
-
-function isNetworkFirstApi(pathname) {
-  return NETWORK_FIRST_API.some((path) => pathname === path);
-}
-
-function withCacheHeader(response) {
-  const headers = new Headers(response.headers);
-  headers.set('X-SL-From-Cache', '1');
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-async function networkFirstPage(request) {
-  const cache = await caches.open(PAGES_CACHE);
-  const pageUrl = new URL(request.url);
-  pageUrl.search = '';
-  const cacheKey = pageUrl.toString();
-  try {
-    const response = await fetch(request);
-    if (response && response.ok) {
-      cache.put(cacheKey, response.clone());
-    }
-    return response;
-  } catch {
-    const cached = await cache.match(cacheKey);
-    if (cached) return cached;
-    const offline = await caches.match('/offline.html');
-    return offline || Response.error();
-  }
-}
-
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
-  const network = fetch(request)
-    .then((response) => {
-      if (response && response.ok) cache.put(request, response.clone());
-      return response;
-    })
-    .catch(() => null);
-  if (cached) {
-    network.catch(() => {});
-    return cached;
-  }
-  const response = await network;
-  if (response) return response;
-  throw new Error('network');
-}
-
-async function cacheFirst(request) {
-  const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-  const response = await fetch(request);
-  if (response && response.ok) cache.put(request, response.clone());
-  return response;
-}
-
-async function networkFirstApi(request) {
-  const cache = await caches.open(API_CACHE);
-  const url = new URL(request.url);
-  try {
-    const response = await fetch(request);
-    if (url.pathname === '/api/auth/me' && (response.status === 401 || response.status === 403)) {
-      await caches.delete(API_CACHE);
-      return response;
-    }
-    if (response && response.status >= 200 && response.status < 300) {
-      cache.put(request, response.clone());
-    }
-    return response;
-  } catch {
-    const cached = await cache.match(request);
-    if (cached) return withCacheHeader(cached);
-    throw new Error('offline');
-  }
-}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
-
-  let url;
-  try {
-    url = new URL(request.url);
-  } catch {
-    return;
-  }
-
-  if (url.origin !== self.location.origin) return;
-
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
-    // Invite pages handle a one-time token (in the #fragment). Never put
-    // them in the pages cache; load them straight from the network.
-    if (isNeverCachePage(url.pathname)) return;
-    event.respondWith(networkFirstPage(request));
+    event.respondWith(fetch(request).catch(() => new Response(OFFLINE_HTML, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    })));
     return;
   }
-
-  if (url.pathname.startsWith('/api/')) {
-    if (isNeverCacheApi(url.pathname)) return;
-    if (isNetworkFirstApi(url.pathname)) {
-      event.respondWith(networkFirstApi(request));
-    }
-    return;
-  }
-
-  const path = url.pathname;
-  if (path.startsWith('/js/') || path.startsWith('/public/css/')) {
-    event.respondWith(staleWhileRevalidate(request));
-    return;
-  }
-
-  if (
-    path.startsWith('/public/icons/') ||
-    path.startsWith('/public/images/') ||
-    path.endsWith('.png') ||
-    path.endsWith('.svg') ||
-    path.endsWith('.woff2')
-  ) {
-    event.respondWith(cacheFirst(request));
+  // Only the fixed public asset list is eligible for offline fallback. No runtime writes.
+  if (PRECACHE_URLS.includes(url.pathname) && !url.search) {
+    event.respondWith(fetch(request).catch(async () => (await caches.match(request)) || Response.error()));
   }
 });
 

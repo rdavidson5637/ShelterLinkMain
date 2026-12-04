@@ -38,6 +38,12 @@ jobs:
       # Vendor Pico/FullCalendar (postinstall) and render A2 icons so tests
       # that stat files under frontend/public pass without committed blobs.
       - run: npm run icons
+      - run: npm run pwa:heads
+      - name: Check PWA endpoints
+        run: |
+          NODE_ENV=test SESSION_SECRET=healthz-test-only-not-a-real-secret node -e "require('./server').app.listen(3098, '127.0.0.1')" &
+          for i in {1..30}; do curl -sf http://127.0.0.1:3098/sw.js > /dev/null && break; sleep 1; done
+          npm run pwa:check -- http://127.0.0.1:3098
       # Migration 039 must apply cleanly on top of a database at 038 (what
       # an existing install looks like). Throwaway database on the service
       # container; the script refuses any non-local host.
@@ -49,3 +55,5 @@ jobs:
       - run: npm test
         env:
           TENANT_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/shelterlink_tenant_test
+          PWA_BROWSER: /usr/bin/google-chrome
+      - run: npm run test:security

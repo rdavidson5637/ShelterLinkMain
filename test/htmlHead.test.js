@@ -5,17 +5,17 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-function walk(dir, out = []) {
+function walk(dir, out = [], includeKiosk = false) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (entry.name.endsWith('.html') && entry.name !== 'kiosk.html') out.push(full);
+    if (entry.isDirectory()) walk(full, out, includeKiosk);
+    else if (entry.name.endsWith('.html') && (includeKiosk || entry.name !== 'kiosk.html')) out.push(full);
   }
   return out;
 }
 
-test('every HTML page except kiosk has viewport, theme-color, manifest and apple-touch-icon', () => {
-  const files = walk(path.join(__dirname, '..', 'frontend'));
+test('every HTML page has viewport, theme-color, manifest and apple-touch-icon', () => {
+  const files = walk(path.join(__dirname, '..', 'frontend'), [], true);
   assert.ok(files.length > 10);
   for (const file of files) {
     const html = fs.readFileSync(file, 'utf8');
