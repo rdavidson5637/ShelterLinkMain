@@ -306,6 +306,7 @@ export function buildMyShiftsViewModel({
   opportunities = [],
   qualifications = [],
   pendingCancelIds = [],
+  urgentCoverIds = [],
   profileApproved = true,
   demoMode = false,
   now = new Date(),
@@ -315,6 +316,7 @@ export function buildMyShiftsViewModel({
   const oppsList = Array.isArray(opportunities) ? opportunities : [];
   const qualsList = Array.isArray(qualifications) ? qualifications : [];
   const cancelledSet = new Set(Array.from(pendingCancelIds || [], (id) => String(id)));
+  const urgentCoverSet = new Set(Array.from(urgentCoverIds || [], (id) => String(id)));
 
   // Keep track of every opportunity the volunteer currently has an active
   // application for (including ones currently inside the Undo grace window so
@@ -358,6 +360,7 @@ export function buildMyShiftsViewModel({
       const oppId = opp.id ?? opp.opportunity_id;
       if (oppId == null) return false;
       if (heldOpportunityIds.has(String(oppId))) return false;
+      if (urgentCoverSet.has(String(oppId))) return false;
       if (opp.closed_reason) return false;
       if (opp.status && String(opp.status).toLowerCase() !== 'open') return false;
       const left = placesLeftFor(opp);

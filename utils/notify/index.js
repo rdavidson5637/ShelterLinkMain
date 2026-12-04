@@ -185,6 +185,9 @@ async function notifyUrgentCover({
         opportunityTitle: opportunity.title,
         whenLabel,
         location: opportunity.location,
+        placesNeeded: opportunity.placesNeeded,
+        qualificationNames: opportunity.qualificationNames,
+        summaryLine: opportunity.summaryLine,
       });
       email.sent += 1;
     } catch (emailError) {
@@ -203,6 +206,7 @@ async function notifyUrgentCover({
         whenLabel,
         location: opportunity.location,
         opportunityId: Number(opportunity.id) || undefined,
+        ...(opportunity.url ? { url: opportunity.url } : {}),
       }),
       'urgent'
     );

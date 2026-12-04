@@ -1,6 +1,5 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility} from '../auth.js';
-import { showToast } from '../utils/errorHandler.js';
 import { renderTagChips, getSelectedTagIds, setSelectedTagIds } from '../components/tagChips.js';
 import { formatShiftWhen, splitDateTime, combineDateTime } from '../utils/dateFormat.js';
 import { createStatusBadge } from '../components/statusBadge.js';
@@ -402,7 +401,7 @@ function renderOpportunitiesTable() {
       urgentButton.className = 'button-small';
       urgentButton.textContent = 'Urgent cover';
       urgentButton.addEventListener('click', () => {
-        flagUrgentCover(opportunity);
+        window.location.href = `/pages/admin/urgent-cover.html?shift=${encodeURIComponent(opportunity.id)}`;
       });
       actionsWrap.appendChild(urgentButton);
     }
@@ -587,35 +586,6 @@ async function duplicateOpportunity(opportunity) {
   } catch (error) {
     console.error('[Admin] duplicate opportunity error:', error);
     setMessage('error', 'Network error while duplicating opportunity.');
-  }
-}
-
-async function flagUrgentCover(opportunity) {
-  const confirmed = window.confirm(
-    `Broadcast urgent cover for "${opportunity.title}"?\n\nQualified approved volunteers who have not applied will get one email. You can only do this once per 24 hours.`
-  );
-  if (!confirmed) return;
-
-  try {
-    setMessage('success', 'Sending urgent cover…');
-    const response = await apiRequest(`/opportunities/${opportunity.id}/urgent`, {
-      method: 'POST',
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const msg = body?.error || 'Failed to flag urgent cover.';
-      setMessage('error', msg);
-      return;
-    }
-    const sent = Number(body.sent) || 0;
-    const summary = `Urgent cover sent to ${sent} volunteer${sent === 1 ? '' : 's'}.`;
-    setMessage('success', summary);
-    showToast(summary, 'success');
-    await fetchOpportunities();
-  } catch (error) {
-    console.error('[Admin] urgent cover error:', error);
-    setMessage('error', 'Network error while flagging urgent cover.');
-    showToast('Network error while flagging urgent cover.', 'error');
   }
 }
 

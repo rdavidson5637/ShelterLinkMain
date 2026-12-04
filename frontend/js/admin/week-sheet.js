@@ -136,6 +136,10 @@ function renderShift(opp) {
   const cover = classifyShiftCover(opp);
   const shortStaffed = isShortStaffedShift(opp);
   const shiftId = Number(opp.opportunity_id || opp.id);
+  const urgentCoverAction =
+    shortStaffed && String(opp.status || 'open').toLowerCase() === 'open'
+      ? `<p class="week-sheet-urgent-action no-print"><a class="text-link" href="/pages/admin/urgent-cover.html?shift=${shiftId}">Post urgent cover for this shift</a></p>`
+      : '';
   const usualPanel = shortStaffed
     ? `<div
          class="usual-availability-panel no-print"
@@ -166,6 +170,7 @@ function renderShift(opp) {
           opp.max_volunteers != null ? ` / ${opp.max_volunteers}` : ''
         }
       </p>
+      ${urgentCoverAction}
       ${animals ? `<ul class="week-sheet-animals">${animals}</ul>` : ''}
       <div class="table-wrapper">
         <table>

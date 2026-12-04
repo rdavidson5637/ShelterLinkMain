@@ -511,15 +511,30 @@ async function sendUrgentCover(volunteerEmail, details = {}) {
   const title = details.opportunityTitle || 'a volunteer shift';
   const when = details.whenLabel || details.date || '';
   const location = details.location || '';
-  const subject = `Cover needed: ${title}${when ? ` ${when}` : ''}`;
+  const placesNeeded = Number(details.placesNeeded) || 0;
+  const qualNames = Array.isArray(details.qualificationNames)
+    ? details.qualificationNames.filter(Boolean)
+    : [];
+  const summaryLine = details.summaryLine || '';
+  const subject = summaryLine
+    ? `Urgent cover: ${summaryLine}`
+    : `Cover needed: ${title}${when ? ` ${when}` : ''}`;
+  const needText =
+    placesNeeded > 0
+      ? ` (${placesNeeded} ${placesNeeded === 1 ? 'person' : 'people'} needed)`
+      : '';
+  const qualLine = qualNames.length
+    ? `<p>Required qualification: <strong>${escapeHtml(qualNames.join(', '))} only</strong></p>`
+    : '';
   return sendEmail(
     volunteerEmail,
     subject,
     `
-    <p>Hello${details.firstName ? ` ${details.firstName}` : ''},</p>
-    <p>We urgently need cover for <strong>${title}</strong>${when ? ` on <strong>${when}</strong>` : ''}.</p>
-    ${location ? `<p>Location: ${location}</p>` : ''}
-    <p>If you can help, please log in to ShelterLink and apply for the shift.</p>
+    <p>Hello${details.firstName ? ` ${escapeHtml(details.firstName)}` : ''},</p>
+    <p>We urgently need cover for <strong>${escapeHtml(title)}</strong>${when ? ` on <strong>${escapeHtml(when)}</strong>` : ''}${escapeHtml(needText)}.</p>
+    ${location ? `<p>Location: ${escapeHtml(location)}</p>` : ''}
+    ${qualLine}
+    <p>If you can help, open ShelterLink and tap Claim on the urgent-cover card.</p>
     <p>Thank you,<br/>${brand.signoff}</p>
     `
   );

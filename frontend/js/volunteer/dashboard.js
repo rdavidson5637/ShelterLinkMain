@@ -6,6 +6,7 @@ import {
   buildConfirmationCopy,
   buildMyShiftsViewModel,
 } from '../utils/myShiftsModel.js';
+import { filterActiveUrgentCards } from '../utils/urgentCoverModel.js';
 import { renderStatCards } from '../components/statCard.js';
 import { showConfirm } from '../components/confirmDialog.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
@@ -41,6 +42,9 @@ const upcomingShiftsSummaryEl = document.getElementById('upcomingShiftsSummary')
 const openShiftsListEl = document.getElementById('openShiftsList');
 const openShiftsSummaryEl = document.getElementById('openShiftsSummary');
 const allOpenShiftsLinkEl = document.getElementById('allOpenShiftsLink');
+const urgentCoverSectionEl = document.getElementById('urgentCoverSection');
+const urgentCoverSummaryEl = document.getElementById('urgentCoverSummary');
+const urgentCoverListEl = document.getElementById('urgentCoverList');
 
 const feedbackBarEl = document.getElementById('shiftFeedback');
 const feedbackTextEl = document.getElementById('shiftFeedbackText');
@@ -72,6 +76,7 @@ let displayName = 'Volunteer';
 const state = {
   applications: [],
   opportunities: [],
+  urgentCoverCards: [],
   qualifications: [],
   profileApproved: false,
   profileComplete: false,
@@ -1101,16 +1106,104 @@ function renderOpenShifts(openShifts, totalOpenCount) {
   openShiftsListEl.appendChild(list);
 }
 
+function renderUrgentCoverCards(cards) {
+  if (!urgentCoverSectionEl || !urgentCoverListEl) return;
+  urgentCoverListEl.replaceChildren();
+
+  if (!state.profileApproved || !cards.length) {
+    urgentCoverSectionEl.hidden = true;
+    return;
+  }
+
+  urgentCoverSectionEl.hidden = false;
+  if (urgentCoverSummaryEl) {
+    urgentCoverSummaryEl.textContent =
+      cards.length === 1
+        ? '1 urgent shift matches your qualifications. Tap Claim to take a place.'
+        : `${cards.length} urgent shifts match your qualifications. Tap Claim to take a place.`;
+  }
+
+  cards.forEach((card) => {
+    const article = document.createElement('article');
+    article.className = 'urgent-cover-card';
+    article.dataset.opportunityId = String(card.opportunity_id);
+
+    const head = document.createElement('div');
+    head.className = 'urgent-cover-card-head';
+
+    const tag = document.createElement('span');
+    tag.className = 'urgent-cover-tag';
+    tag.textContent = 'Urgent cover';
+
+    const need = document.createElement('span');
+    need.className = 'urgent-cover-need';
+    need.textContent = card.need_label;
+
+    head.append(tag, need);
+
+    const title = document.createElement('h3');
+    title.className = 'urgent-cover-card-title';
+    title.textContent = card.title || 'Volunteer shift';
+
+    const summary = document.createElement('p');
+    summary.className = 'urgent-cover-card-summary';
+    summary.textContent = card.headline || card.summary_line || '';
+
+    const meta = document.createElement('p');
+    meta.className = 'urgent-cover-card-meta';
+    const whenText = formatShiftWhen(card.start_date, card.end_date);
+    const placeText = card.location || 'Location TBA';
+    meta.textContent = `${whenText} \u00b7 ${placeText}`;
+
+    const qual = document.createElement('p');
+    qual.className = 'urgent-cover-card-qual';
+    qual.textContent = card.qualification_rule;
+
+    const actions = document.createElement('div');
+    actions.className = 'urgent-cover-card-actions';
+
+    const claimBtn = document.createElement('button');
+    claimBtn.type = 'button';
+    claimBtn.className = 'my-shift-btn my-shift-btn--claim';
+    claimBtn.dataset.action = 'claim-urgent';
+    claimBtn.dataset.opportunityId = String(card.opportunity_id);
+    claimBtn.textContent = 'Claim';
+    if (state.fromCache) {
+      claimBtn.disabled = true;
+      claimBtn.title = 'Needs a connection';
+    } else {
+      claimBtn.addEventListener('click', () => handleClaimShift(card, claimBtn));
+    }
+    actions.appendChild(claimBtn);
+
+    article.append(head, title, summary, meta, qual, actions);
+    urgentCoverListEl.appendChild(article);
+  });
+}
+
 function renderShiftBoard() {
+  const appliedIds = state.applications
+    .map((app) => app.opportunity_id)
+    .filter((id) => id != null);
+
+  const urgentCards = state.profileApproved
+    ? filterActiveUrgentCards(state.urgentCoverCards, {
+        heldQualifications: state.qualifications,
+        appliedOpportunityIds: appliedIds,
+      })
+    : [];
+
   const vm = buildMyShiftsViewModel({
     applications: state.applications,
     opportunities: state.opportunities,
     qualifications: state.qualifications,
     pendingCancelIds: Array.from(pendingCancels.keys()),
+    urgentCoverIds: urgentCards.map((c) => c.opportunity_id),
     profileApproved: state.profileApproved,
     demoMode: state.demoMode,
   });
 
+  renderUrgentCoverCards(urgentCards);
   renderNextShift(vm.nextShift);
   renderUpcomingShifts(vm.otherShifts);
   renderOpenShifts(vm.openShifts, vm.totalOpenCount);
@@ -1118,10 +1211,13 @@ function renderShiftBoard() {
 
 async function refreshShiftBoard() {
   try {
-    const [appsRes, oppsRes] = await Promise.all([
+    const [appsRes, oppsRes, urgentRes] = await Promise.all([
       apiRequest('/applications/my-applications', { method: 'GET' }),
       state.profileApproved
         ? apiRequest('/opportunities', { method: 'GET' })
+        : Promise.resolve(null),
+      state.profileApproved
+        ? apiRequest('/opportunities/urgent-cover', { method: 'GET' })
         : Promise.resolve(null),
     ]);
 
@@ -1135,6 +1231,13 @@ async function refreshShiftBoard() {
     if (oppsRes && oppsRes.ok) {
       const oppsData = await oppsRes.json();
       state.opportunities = asOpportunityList(oppsData);
+    }
+
+    if (urgentRes && urgentRes.ok) {
+      const urgentData = await urgentRes.json();
+      state.urgentCoverCards = Array.isArray(urgentData?.cards) ? urgentData.cards : [];
+    } else if (!state.profileApproved) {
+      state.urgentCoverCards = [];
     }
 
     renderShiftBoard();
