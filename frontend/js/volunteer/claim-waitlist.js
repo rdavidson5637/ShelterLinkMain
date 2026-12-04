@@ -16,6 +16,7 @@ async function init() {
     'A place opened on a shift you waitlisted for. Claim it within 12 hours of the email or notification.';
   claimButton.hidden = false;
   claimButton.addEventListener('click', async () => {
+    const hadFocus = document.activeElement === claimButton;
     claimButton.disabled = true;
     try {
       const res = await apiRequest('/applications/waitlist/claim-by-token', {
@@ -34,6 +35,11 @@ async function init() {
       console.error(error);
       statusEl.textContent = 'Network error while claiming.';
       claimButton.disabled = false;
+    } finally {
+      if (hadFocus && document.activeElement === document.body) {
+        statusEl.tabIndex = -1;
+        statusEl.focus();
+      }
     }
   });
 }

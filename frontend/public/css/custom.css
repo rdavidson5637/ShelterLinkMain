@@ -1159,6 +1159,12 @@ select:focus {
   outline-offset: 2px;
 }
 
+/* Action results and the main region can receive focus after a control vanishes. */
+:is(#message, #claimStatus, main)[tabindex='-1']:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
 /* --------------------------------------------------------------------------
    Buttons
    -------------------------------------------------------------------------- */

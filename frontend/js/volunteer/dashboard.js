@@ -109,6 +109,9 @@ function setProfileStatus(content, tone = 'neutral') {
 }
 
 function hideFeedback() {
+  if (feedbackBarEl?.contains(document.activeElement)) {
+    document.getElementById('main')?.focus();
+  }
   if (feedbackDismissTimer) {
     clearTimeout(feedbackDismissTimer);
     feedbackDismissTimer = null;
@@ -127,6 +130,7 @@ function hideFeedback() {
 
 function showFeedback(text, { tone = 'success', onUndo = null, durationMs = 5000 } = {}) {
   if (!feedbackBarEl || !feedbackTextEl) return;
+  const undoHadFocus = document.activeElement === feedbackUndoBtn;
   if (feedbackDismissTimer) {
     clearTimeout(feedbackDismissTimer);
     feedbackDismissTimer = null;
@@ -140,6 +144,7 @@ function showFeedback(text, { tone = 'success', onUndo = null, durationMs = 5000
     feedbackUndoBtn.hidden = !activeUndoHandler;
     feedbackUndoBtn.disabled = false;
   }
+  if (undoHadFocus && !activeUndoHandler) feedbackCloseBtn?.focus();
 
   if (durationMs > 0) {
     feedbackDismissTimer = window.setTimeout(() => {
@@ -550,6 +555,7 @@ async function commitPendingCancel(appId, { refreshAfter = true } = {}) {
     pendingCancels.delete(key);
     if (feedbackUndoBtn && activeUndoHandler && feedbackBarEl && !feedbackBarEl.hidden) {
       activeUndoHandler = null;
+      if (document.activeElement === feedbackUndoBtn) feedbackCloseBtn?.focus();
       feedbackUndoBtn.hidden = true;
       feedbackDismissTimer = window.setTimeout(() => hideFeedback(), 2500);
     }
@@ -585,6 +591,7 @@ function flushPendingCancelsOnUnload() {
 
 async function handleClaimShift(opp, button) {
   if (!opp) return;
+  const hadFocus = document.activeElement === button;
   const oppId = opp.opportunity_id ?? opp.id;
   setButtonBusy(button, true, 'Booking...');
   try {
@@ -600,6 +607,7 @@ async function handleClaimShift(opp, button) {
         tone: 'success',
         durationMs: 6000,
       });
+      if (hadFocus && document.activeElement === document.body) feedbackCloseBtn?.focus();
       return;
     }
     if (res.status === 409) {
@@ -608,6 +616,7 @@ async function handleClaimShift(opp, button) {
         tone: 'info',
         durationMs: 5000,
       });
+      if (hadFocus && document.activeElement === document.body) feedbackCloseBtn?.focus();
       return;
     }
     showFeedback(body?.error || 'Could not claim this shift. Please try again.', {
@@ -622,11 +631,13 @@ async function handleClaimShift(opp, button) {
     });
   } finally {
     setButtonBusy(button, false);
+    if (hadFocus && button.isConnected && document.activeElement === document.body) button.focus();
   }
 }
 
 async function handleCheckIn(app, button) {
   if (!app) return;
+  const hadFocus = document.activeElement === button;
   if (!app.check_in_code) {
     window.location.href = `/pages/volunteer/checkin.html?shift=${encodeURIComponent(app.opportunity_id)}`;
     return;
@@ -650,6 +661,7 @@ async function handleCheckIn(app, button) {
       tone: 'success',
       durationMs: 6000,
     });
+    if (hadFocus && document.activeElement === document.body) feedbackCloseBtn?.focus();
   } catch (error) {
     console.error('[Dashboard] check-in error:', error);
     showFeedback('Network error while checking in. Try again.', {
@@ -658,6 +670,7 @@ async function handleCheckIn(app, button) {
     });
   } finally {
     setButtonBusy(button, false);
+    if (hadFocus && button.isConnected && document.activeElement === document.body) button.focus();
   }
 }
 
@@ -698,8 +711,9 @@ async function handleCheckOut(app, button) {
   }
 }
 
-async function handleCancelShift(app) {
+async function handleCancelShift(app, button) {
   if (!app) return;
+  const hadFocus = document.activeElement === button;
   const key = String(app.id);
   if (pendingCancels.has(key)) return;
 
@@ -722,6 +736,7 @@ async function handleCancelShift(app) {
     onUndo: () => {
       const entry = pendingCancels.get(key);
       if (!entry || entry.committed) return;
+      const undoHadFocus = document.activeElement === feedbackUndoBtn;
       clearTimeout(entry.timerId);
       pendingCancels.delete(key);
       renderShiftBoard();
@@ -729,8 +744,14 @@ async function handleCancelShift(app) {
         tone: 'success',
         durationMs: 4000,
       });
+      if (undoHadFocus) {
+        const restoredButton = [...document.querySelectorAll('[data-action="cancel"]')]
+          .find((candidate) => candidate.dataset.applicationId === key);
+        (restoredButton || feedbackCloseBtn)?.focus();
+      }
     },
   });
+  if (hadFocus && document.activeElement === document.body) feedbackUndoBtn?.focus();
 }
 
 async function handleWithdrawSwap(app, swapId, button) {
@@ -841,7 +862,7 @@ function createShiftActionButtons(app, { primary = false } = {}) {
       btn.disabled = true;
       btn.title = 'Needs a connection';
     } else {
-      btn.addEventListener('click', () => handleCancelShift(app));
+      btn.addEventListener('click', () => handleCancelShift(app, btn));
     }
     wrap.appendChild(btn);
   } else if (actions.canRequestSwap) {
