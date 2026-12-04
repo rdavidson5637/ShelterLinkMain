@@ -296,7 +296,7 @@ router.get(
   listVolunteerShiftNotesForOpportunity
 );
 router.get('/volunteers/:userId/guardian-consent', isAuthenticated, staffOrAdmin, getVolunteerGuardianConsent);
-router.post('/volunteers/:userId/guardian-consent', isAuthenticated, staffOrAdmin, validateBody(bodies.guardianConsent), recordVolunteerGuardianConsent);
+router.post('/volunteers/:userId/guardian-consent', isAuthenticated, staffOrAdmin, validateBody(bodies.staffGuardianConsent), recordVolunteerGuardianConsent);
 router.delete('/volunteers/:userId/guardian-consent', isAuthenticated, staffOrAdmin, withdrawVolunteerGuardianConsent);
 router.get('/settings/age', isAuthenticated, staffOrAdmin, getAgeSettings);
 router.put('/settings/age', isAuthenticated, adminOnly, validateBody(bodies.ageSettings), updateAgeSettings);
