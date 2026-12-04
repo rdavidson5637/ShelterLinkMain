@@ -16,6 +16,13 @@ const coverShiftsContainer = document.getElementById('cover-shifts-container');
 const shiftsStatus = document.getElementById('shiftsStatus');
 const emptyState = document.getElementById('emptyState');
 const emptyStateClearButton = document.getElementById('emptyStateClearButton');
+const emptyStateHomeLink = document.getElementById('emptyStateHomeLink');
+
+// No shifts at all: the next step is My shifts, not clearing filters.
+function setEmptyNoShifts(noShifts) {
+  if (emptyStateClearButton) emptyStateClearButton.hidden = noShifts;
+  if (emptyStateHomeLink) emptyStateHomeLink.hidden = !noShifts;
+}
 const searchInput = document.getElementById('filter_search');
 const fromInput = document.getElementById('filter_from');
 const toInput = document.getElementById('filter_to');
@@ -417,8 +424,9 @@ function applyFiltersAndRender() {
               ? hiddenCount > 0 && !filters.showIneligible
                 ? 'No shifts you are eligible for match your search. Tick "Show shifts I am not eligible for" to see why.'
                 : 'No shifts match your search. Try clearing the filters.'
-              : 'No shifts available right now. Check back soon!';
+              : 'No open shifts right now. New shifts appear here as soon as staff add them.';
         }
+        setEmptyNoShifts(total === 0);
       }
     }
   }
@@ -647,7 +655,8 @@ function renderOpportunityList() {
     }
     if (emptyState) {
       const emptyCopy = emptyState.querySelector('p');
-      if (emptyCopy) emptyCopy.textContent = 'No shifts available right now. Check back soon!';
+      if (emptyCopy) emptyCopy.textContent = 'No open shifts right now. New shifts appear here as soon as staff add them.';
+      setEmptyNoShifts(true);
       emptyState.style.display = 'block';
     }
     if (clearFiltersWrap) clearFiltersWrap.style.display = 'none';

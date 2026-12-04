@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { formatShiftWhen, toIsoDateLocal } from '../utils/dateFormat.js';
+import { ADD_SHIFT_HREF, emptyStateHtml } from '../utils/emptyStates.js';
 
 const sheetDateInput = document.getElementById('sheetDate');
 const shiftFilter = document.getElementById('shiftFilter');
@@ -145,7 +146,7 @@ function renderSheet(sheet) {
   if (!opportunities.length) {
     contentEl.innerHTML = filterId
       ? '<p>That shift is not on the loaded day.</p>'
-      : `<p>No shifts on ${escapeHtml(sheet.date)}.</p>`;
+      : emptyStateHtml({ title: `No shifts on ${sheet.date}. Add a shift, or pick another date above.`, actions: [{ label: 'Add a shift', href: ADD_SHIFT_HREF }] });
     return;
   }
   contentEl.innerHTML = `

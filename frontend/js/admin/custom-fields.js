@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isAdminRole} from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const form = document.getElementById('customFieldForm');
 const formTitle = document.getElementById('formTitle');
@@ -66,7 +67,7 @@ function startEdit(field) {
 function renderTable() {
   if (!tableBody) return;
   if (!fields.length) {
-    tableBody.innerHTML = '<tr><td colspan="6">No custom fields yet.</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No profile questions yet. Add one to ask volunteers something extra.', actions: [{ label: 'Add a question', href: '#customFieldForm' }] })}</td></tr>`;
     return;
   }
 

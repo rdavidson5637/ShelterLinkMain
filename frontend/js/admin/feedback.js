@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility} from '../auth.js';
 import { formatDateOnly } from '../utils/dateFormat.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const overallAverageEl = document.getElementById('overallAverage');
@@ -53,7 +54,7 @@ function renderAverages(averages) {
   if (!byOpportunityList) return;
   const rows = averages?.byOpportunity || [];
   if (!rows.length) {
-    byOpportunityList.innerHTML = '<li>No ratings yet</li>';
+    byOpportunityList.innerHTML = '<li>No ratings yet. Ratings appear after volunteers rate a shift.</li>';
     return;
   }
   byOpportunityList.replaceChildren();
@@ -73,7 +74,7 @@ function renderAverages(averages) {
 function renderTable(items) {
   if (!tableBody) return;
   if (!items.length) {
-    tableBody.innerHTML = '<tr><td colspan="7">No feedback matching filters</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="7">${emptyStateHtml({ title: 'No feedback matches these filters. Clear them to see all feedback.', actions: [{ label: 'Clear filters', href: '/pages/admin/feedback.html' }] })}</td></tr>`;
     return;
   }
 

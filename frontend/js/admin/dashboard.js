@@ -10,6 +10,7 @@ import {
 import { buildTodayViewModel, mondayOfIso } from '../utils/todayModel.js';
 import { createStatusBadge } from '../components/statusBadge.js';
 import { mountInstallPrompt } from '../components/installPrompt.js';
+import { ADD_SHIFT_HREF, NO_SHIFTS_THIS_WEEK, emptyStateHtml } from '../utils/emptyStates.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const totalVolunteersEl = document.getElementById('totalVolunteers');
@@ -203,14 +204,10 @@ function renderTodayRoster(vm) {
 
   body.replaceChildren();
   if (!shifts.length) {
-    const empty = document.createElement('p');
-    empty.className = 'today-empty';
-    empty.textContent = 'No shifts scheduled today. ';
-    const createLink = document.createElement('a');
-    createLink.href = '/pages/admin/create-opportunity.html';
-    createLink.textContent = 'Create a shift';
-    empty.appendChild(createLink);
-    body.appendChild(empty);
+    body.innerHTML = emptyStateHtml({
+      title: 'No shifts today. Add a shift, or check this week below.',
+      actions: [{ label: 'Add a shift', href: ADD_SHIFT_HREF }],
+    });
     return;
   }
 
@@ -478,13 +475,12 @@ function renderTodayHeatmap(vm) {
         ? 'Could not load week cover.'
         : 'No shifts scheduled this week.';
     }
-    body.replaceChildren();
-    const empty = document.createElement('p');
-    empty.className = 'today-empty';
-    empty.textContent = todayState.weekSheetFailed
-      ? 'Open the week sheet to view coverage.'
-      : 'No shifts in this week yet.';
-    body.appendChild(empty);
+    body.innerHTML = todayState.weekSheetFailed
+      ? emptyStateHtml({
+          title: 'Week cover did not load. Open the week sheet to see it.',
+          actions: [{ label: 'Open the week sheet', href: '/pages/admin/week-sheet.html' }],
+        })
+      : emptyStateHtml(NO_SHIFTS_THIS_WEEK);
     return;
   }
 
@@ -646,7 +642,7 @@ async function loadRecentApplications() {
     const recent = applications.slice(0, 5);
 
     if (!recent.length) {
-      recentApplicationsTable.innerHTML = '<tr><td colspan="4">No applications yet</td></tr>';
+      recentApplicationsTable.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No applications yet. Volunteers apply from your open shifts.', actions: [{ label: 'See your shifts', href: '/pages/admin/opportunities.html' }] })}</td></tr>`;
       return;
     }
 
@@ -697,7 +693,7 @@ async function loadRecentHours() {
     const recent = todayState.pendingHours.slice(-5).reverse();
 
     if (!recent.length) {
-      recentHoursTable.innerHTML = '<tr><td colspan="4">No recent hour submissions</td></tr>';
+      recentHoursTable.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No hours waiting. Hours appear here after volunteers check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
       return;
     }
 

@@ -4,6 +4,7 @@ import { renderTagChips, getSelectedTagIds, setSelectedTagIds } from '../compone
 import { formatShiftWhen, splitDateTime, combineDateTime } from '../utils/dateFormat.js';
 import { createStatusBadge } from '../components/statusBadge.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
+import { shiftsEmptyStateHtml } from '../utils/emptyStates.js';
 
 const tableBody = document.getElementById('opportunitiesTableBody');
 const statusFilter = document.getElementById('statusFilter');
@@ -338,12 +339,7 @@ function renderOpportunitiesTable() {
   const filtered = getFilteredOpportunities();
 
   if (!filtered.length) {
-    tableBody.innerHTML = `<tr><td colspan="5">
-      <div class="empty-state">
-        <p>No opportunities found.</p>
-        <a href="/pages/admin/create-opportunity.html" role="button" class="outline">Create a shift</a>
-      </div>
-    </td></tr>`;
+    tableBody.innerHTML = `<tr><td colspan="5">${shiftsEmptyStateHtml(statusFilter?.value || '')}</td></tr>`;
     return;
   }
 

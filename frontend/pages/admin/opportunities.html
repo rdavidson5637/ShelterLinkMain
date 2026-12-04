@@ -34,14 +34,15 @@
       <section class="page-lede page-toolbar">
         <div>
           <h1>Shifts</h1>
-          <p>Review active and closed opportunities. Edit details or close openings from this list.</p>
+          <p>Every shift on the rota. Add a shift, or pick one below to edit or close it.</p>
           <p class="page-lede-meta">
-            <a href="/pages/admin/shift-patterns.html">Recurring shift patterns</a>
+            <a href="/pages/admin/shift-patterns.html">Shift patterns</a>
+            <a href="/pages/admin/week-sheet.html?copy=last#weekCopySection">Copy last week's rota</a>
             <a href="/pages/admin/help/post-a-shift.html">How to post a shift</a>
             <a href="/pages/admin/help/qr-check-in-poster.html">How to print a check-in poster</a>
           </p>
         </div>
-        <a href="/pages/admin/create-opportunity.html" role="button">Create opportunity</a>
+        <a href="/pages/admin/create-opportunity.html" role="button">Add a shift</a>
       </section>
 
       <section>
@@ -69,7 +70,7 @@
               </tr>
             </thead>
             <tbody id="opportunitiesTableBody">
-              <tr><td colspan="5">Loading opportunities...</td></tr>
+              <tr><td colspan="5">Loading shifts...</td></tr>
             </tbody>
           </table>
         </div>
@@ -77,8 +78,8 @@
 
       <section>
         <div class="form-panel">
-          <h2>Edit opportunity</h2>
-          <p>Select an opportunity from the list to edit it.</p>
+          <h2>Edit shift</h2>
+          <p>Pick a shift from the list to edit it.</p>
           <form id="editOpportunityForm">
             <input type="hidden" id="opportunity_id" name="opportunity_id" />
             <div class="form-grid">

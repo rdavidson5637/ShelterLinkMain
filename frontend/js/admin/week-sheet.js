@@ -6,6 +6,7 @@ import {
   classifyShiftCover,
   classifyDayCover,
 } from '../utils/rotaCoverModel.js';
+import { ADD_SHIFT_HREF, emptyStateHtml } from '../utils/emptyStates.js';
 
 const weekStartInput = document.getElementById('weekStart');
 const loadButton = document.getElementById('loadButton');
@@ -508,12 +509,38 @@ async function loadSheet() {
     const sheet = await res.json();
     const rota = buildWeekRotaModel(sheet, { todayIso: toIsoDateLocal() });
     const dayModelByDate = new Map(rota.days.map((d) => [d.date, d]));
+    const shiftCount = (sheet.days || []).reduce(
+      (n, day) => n + (Array.isArray(day.opportunities) ? day.opportunities.length : 0),
+      0
+    );
+    const emptyWeek = shiftCount
+      ? ''
+      : emptyStateHtml({
+          title:
+            weekStart === todayMonday()
+              ? "No open shifts this week. Add a shift, or copy last week's rota."
+              : "No shifts in this week. Add a shift, or copy the week before.",
+          actions: [
+            { label: 'Add a shift', href: ADD_SHIFT_HREF },
+            {
+              label: weekStart === todayMonday() ? "Copy last week's rota" : 'Copy the week before',
+              id: 'copyPreviousWeekButton',
+            },
+          ],
+        });
     contentEl.innerHTML = `
+      ${emptyWeek}
       ${renderCoverage(sheet.coverage, rota)}
       ${(sheet.days || [])
         .map((day) => renderDay(day, dayModelByDate.get(day.date)))
         .join('')}
     `;
+    document.getElementById('copyPreviousWeekButton')?.addEventListener('click', () => {
+      if (copySourceInput) copySourceInput.value = addDaysIso(weekStart, -7);
+      if (copyTargetInput) copyTargetInput.value = weekStart;
+      document.getElementById('weekCopySection')?.scrollIntoView?.({ block: 'start' });
+      previewCopy().catch(() => {});
+    });
     await loadUsualAvailabilityPanels();
   } catch (error) {
     console.error('[WeekSheet] load error:', error);
@@ -732,13 +759,19 @@ async function init() {
     updateIcsLink(weekStartInput.value);
   });
   logoutButton?.addEventListener('click', () => logout());
-  if (copySourceInput) copySourceInput.value = initialWeek;
-  if (copyTargetInput) copyTargetInput.value = addDaysIso(initialWeek, 7);
+  // ?copy=last (from the empty Shifts list): last week into this week, preview shown.
+  const copyLast = params.get('copy') === 'last';
+  if (copySourceInput) copySourceInput.value = copyLast ? addDaysIso(initialWeek, -7) : initialWeek;
+  if (copyTargetInput) copyTargetInput.value = copyLast ? initialWeek : addDaysIso(initialWeek, 7);
   copyForm?.addEventListener('submit', (event) => {
     event.preventDefault();
     previewCopy().catch(() => {});
   });
   await loadSheet();
+  if (copyLast) {
+    document.getElementById('weekCopySection')?.scrollIntoView?.({ block: 'start' });
+    await previewCopy().catch(() => {});
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

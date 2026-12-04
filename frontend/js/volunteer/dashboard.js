@@ -14,6 +14,7 @@ import { loadBrand } from '../brand.js';
 import { mountInstallPrompt } from '../components/installPrompt.js';
 import { mountPushToggle } from '../components/pushToggle.js';
 import { buildCalendarSubscribeUrls } from '../utils/calendarUrls.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 let shelterLabel = '';
 
@@ -1063,9 +1064,12 @@ function renderOpenShifts(openShifts, totalOpenCount) {
   }
 
   if (!openShifts.length) {
-    const empty = document.createElement('p');
+    const empty = document.createElement('div');
     empty.className = 'my-shifts-empty';
-    empty.innerHTML = 'No open shifts to claim right now. <a href="/pages/volunteer/browse-shifts.html">Check all shifts</a> for waitlists.';
+    empty.innerHTML = emptyStateHtml({
+      title: 'No open shifts to claim right now. Find a shift to join its waitlist.',
+      actions: [{ label: 'Find shifts', href: '/pages/volunteer/browse-shifts.html' }],
+    });
     openShiftsListEl.appendChild(empty);
     return;
   }

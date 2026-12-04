@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const homesStatusFilter = document.getElementById('homesStatusFilter');
@@ -415,7 +416,7 @@ async function loadRequests() {
   }
   const requests = await res.json();
   if (!requests.length) {
-    requestsList.innerHTML = '<p class="foster-empty">No open foster requests.</p>';
+    requestsList.innerHTML = emptyStateHtml({ title: 'No open foster requests. Post a request when an animal needs a foster home.', actions: [{ label: 'Post a foster request', href: '#requestForm' }] });
     return;
   }
 

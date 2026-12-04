@@ -5,6 +5,7 @@ import { createStatusBadge } from '../components/statusBadge.js';
 import { createOverflowMenu, createIdentityCell } from '../components/overflowMenu.js';
 import { isAdminRole } from '../utils/roles.js';
 import { initBookingPolicy, isTrustedUser, canManageTrust, setTrusted } from './booking-policy.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const statusFilter = document.getElementById('statusFilter');
 const messageEl = document.getElementById('message');
@@ -401,7 +402,14 @@ function renderRows() {
   if (cardList) cardList.innerHTML = '';
 
   if (!applications.length) {
-    setMessage('No applications found for this filter.');
+    setMessage('');
+    const status = statusFilter?.value || '';
+    const html =
+      status === 'pending'
+        ? emptyStateHtml({ title: 'No applications waiting for a decision. New ones appear here when volunteers apply for a shift.', actions: [{ label: 'See your shifts', href: '/pages/admin/opportunities.html' }] })
+        : emptyStateHtml({ title: 'No applications with this status. Go back to the ones waiting for a decision.', actions: [{ label: 'Show waiting applications', href: '/pages/admin/review-applications.html' }] });
+    tableBody.innerHTML = `<tr><td colspan="7">${html}</td></tr>`;
+    if (cardList) cardList.innerHTML = html;
     return;
   }
   setMessage('');

@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isAdminRole} from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const form = document.getElementById('waiverForm');
 const formTitle = document.getElementById('formTitle');
@@ -57,7 +58,7 @@ function startEdit(w) {
 function renderTable() {
   if (!tableBody) return;
   if (!waivers.length) {
-    tableBody.innerHTML = '<tr><td colspan="5">No waivers yet.</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="5">${emptyStateHtml({ title: 'No waivers yet. Add your first waiver.', actions: [{ label: 'Add a waiver', href: '#waiverForm' }] })}</td></tr>`;
     return;
   }
 

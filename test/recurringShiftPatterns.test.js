@@ -791,10 +791,10 @@ test('auditLog maps shift-pattern routes and daily job is registered in jobs/ind
 });
 
 test('nav and UI follow design brief (no card grids, emoji grids, gradient blobs, em dashes, or SMS)', async () => {
-  const { ADMIN_PRIMARY, filterNavForRole } = await import('../frontend/js/components/navConfig.js');
-  assert.ok(ADMIN_PRIMARY.some((item) => item.id === 'shift-patterns' && item.href === '/pages/admin/shift-patterns.html'));
-  assert.ok(filterNavForRole(ADMIN_PRIMARY, 'staff').some((item) => item.id === 'shift-patterns'));
-  assert.ok(filterNavForRole(ADMIN_PRIMARY, 'admin').some((item) => item.id === 'shift-patterns'));
+  const { ADMIN_NAV_ITEMS, filterNavForRole } = await import('../frontend/js/components/navConfig.js');
+  assert.ok(ADMIN_NAV_ITEMS.some((item) => item.id === 'shift-patterns' && item.href === '/pages/admin/shift-patterns.html'));
+  assert.ok(filterNavForRole(ADMIN_NAV_ITEMS, 'staff').some((item) => item.id === 'shift-patterns'));
+  assert.ok(filterNavForRole(ADMIN_NAV_ITEMS, 'admin').some((item) => item.id === 'shift-patterns'));
 
   assert.doesNotMatch(HTML, /—/);
   assert.doesNotMatch(HTML, /linear-gradient|radial-gradient|rounded-2xl|twilio|sms/i);

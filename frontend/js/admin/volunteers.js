@@ -6,6 +6,8 @@ import { escapeHtml } from '../utils/escapeHtml.js';
 import { showConfirm } from '../components/confirmDialog.js';
 import { sortVolunteers, reliabilitySectionHtml } from './reliability.js';
 import { canRecordPaperConsent, paperConsentFormHtml, bindPaperConsentForm } from './guardian-consent-paper.js';
+import { volunteersEmptyStateHtml } from '../utils/emptyStates.js';
+import { loadBrand } from '../brand.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const searchInput = document.getElementById('searchInput');
@@ -238,8 +240,11 @@ function renderTable() {
   const cardList = volunteersCardList;
 
   if (!filteredVolunteers.length) {
-    volunteersTableBody.innerHTML = '<tr><td colspan="10">No volunteers found</td></tr>';
-    if (cardList) cardList.innerHTML = '<p>No volunteers found</p>';
+    const hasVolunteers = allVolunteers.length > 0;
+    const html = volunteersEmptyStateHtml({ hasVolunteers });
+    volunteersTableBody.innerHTML = `<tr><td colspan="10">${html}</td></tr>`;
+    if (cardList) cardList.innerHTML = html;
+    if (!hasVolunteers) openInvitePanel({ focus: false });
     return;
   }
 
@@ -1724,7 +1729,63 @@ async function loadVolunteers({ keepMessage = false } = {}) {
   }
 }
 
+const invitePanel = document.getElementById('addVolunteerSection');
+const signupLinkInput = document.getElementById('volunteerSignupLink');
+const copySignupLinkButton = document.getElementById('copySignupLinkButton');
+const copySignupLinkStatus = document.getElementById('copySignupLinkStatus');
+
+function openInvitePanel({ focus = true } = {}) {
+  if (!invitePanel) return;
+  invitePanel.open = true;
+  if (focus) {
+    invitePanel.scrollIntoView?.({ block: 'start' });
+    (copySignupLinkButton || invitePanel).focus?.();
+  }
+}
+
+async function fillSignupLink() {
+  if (!signupLinkInput) return;
+  const origin = window.location.origin;
+  let link = `${origin}/register.html`;
+  try {
+    const brand = await loadBrand();
+    if (brand?.slug) link = `${origin}/join/${encodeURIComponent(brand.slug)}`;
+  } catch (_) {
+    /* keep the plain register link */
+  }
+  signupLinkInput.value = link;
+}
+
+async function copySignupLink() {
+  if (!signupLinkInput?.value) return;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(signupLinkInput.value);
+    copied = true;
+  } catch (_) {
+    signupLinkInput.select();
+  }
+  if (copySignupLinkStatus) {
+    copySignupLinkStatus.textContent = copied
+      ? 'Link copied. Paste it into an email or message.'
+      : 'Link selected. Copy it with your keyboard or the share menu.';
+  }
+}
+
+function clearVolunteerFilters() {
+  if (searchInput) searchInput.value = '';
+  if (statusFilter) statusFilter.value = 'all';
+  filterVolunteers();
+}
+
 function attachEventListeners() {
+  copySignupLinkButton?.addEventListener('click', () => copySignupLink());
+  // Empty-state buttons are re-rendered, so listen on the list containers.
+  for (const container of [volunteersTableBody, volunteersCardList]) {
+    container?.addEventListener('click', (event) => {
+      if (event.target.closest?.('#clearVolunteerFilters')) clearVolunteerFilters();
+    });
+  }
   if (searchInput) {
     searchInput.addEventListener('input', filterVolunteers);
   }
@@ -1789,9 +1850,11 @@ async function init() {
   currentUser = await enforceAdmin();
   if (!currentUser) return;
   attachEventListeners();
+  fillSignupLink();
   await loadQualificationsCatalog();
   await loadVolunteers();
   const params = new URLSearchParams(window.location.search);
+  if (params.get('invite') === '1') openInvitePanel();
   const userParam = params.get('user') || params.get('userId');
   if (userParam) {
     await viewProfile(Number(userParam));

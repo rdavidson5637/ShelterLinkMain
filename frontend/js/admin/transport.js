@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const runForm = document.getElementById('runForm');
@@ -79,7 +80,7 @@ async function loadRuns() {
   }
   const runs = await res.json();
   if (!runs.length) {
-    runsList.innerHTML = `<p class="empty-state">No transport runs yet. <a href="#runForm">Create a run</a> with ordered legs for drivers to claim.</p>`;
+    runsList.innerHTML = emptyStateHtml({ title: 'No transport runs yet. Create a run with ordered legs for drivers to claim.', actions: [{ label: 'Create a run', href: '#runForm' }] });
     return;
   }
   runsList.innerHTML = '';

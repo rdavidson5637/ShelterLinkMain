@@ -2,6 +2,7 @@ import { apiRequest } from '../config.js';
 import { requireAuth, logout, isStaffOrAdminRole } from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { showConfirm } from '../components/confirmDialog.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const listEl = document.getElementById('wishlistList');
@@ -35,7 +36,7 @@ function renderItems(items, updatedOn) {
     }
   }
   if (!items.length) {
-    listEl.innerHTML = '<p class="wishlist-empty">No wishlist items yet.</p>';
+    listEl.innerHTML = emptyStateHtml({ title: 'No wishlist items yet. Add the supplies you need most.', actions: [{ label: 'Add an item', href: '#wishlistForm' }] });
     return;
   }
 

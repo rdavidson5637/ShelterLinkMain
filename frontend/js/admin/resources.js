@@ -1,5 +1,6 @@
 import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const linkForm = document.getElementById('linkForm');
 const fileForm = document.getElementById('fileForm');
@@ -25,7 +26,7 @@ function setMessage(text, tone = 'neutral') {
 function renderTable() {
   if (!tableBody) return;
   if (!items.length) {
-    tableBody.innerHTML = '<tr><td colspan="5">No resources yet.</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="5">${emptyStateHtml({ title: 'No resources yet. Add a link or upload a file for volunteers.', actions: [{ label: 'Add a link', href: '#linkForm' }, { label: 'Upload a file', href: '#fileForm' }] })}</td></tr>`;
     return;
   }
 
