@@ -422,9 +422,9 @@ function applyFiltersAndRender() {
           emptyCopy.textContent =
             total > 0
               ? hiddenCount > 0 && !filters.showIneligible
-                ? 'No shifts you are eligible for match your search. Tick "Show shifts I am not eligible for" to see why.'
+                ? 'No eligible shifts match your search. Clear filters, or tick "Show shifts I am not eligible for" to see why.'
                 : 'No shifts match your search. Try clearing the filters.'
-              : 'No open shifts right now. New shifts appear here as soon as staff add them.';
+              : 'No open shifts right now. Go to My shifts while staff add more.';
         }
         setEmptyNoShifts(total === 0);
       }
@@ -655,7 +655,7 @@ function renderOpportunityList() {
     }
     if (emptyState) {
       const emptyCopy = emptyState.querySelector('p');
-      if (emptyCopy) emptyCopy.textContent = 'No open shifts right now. New shifts appear here as soon as staff add them.';
+      if (emptyCopy) emptyCopy.textContent = 'No open shifts right now. Go to My shifts while staff add more.';
       setEmptyNoShifts(true);
       emptyState.style.display = 'block';
     }

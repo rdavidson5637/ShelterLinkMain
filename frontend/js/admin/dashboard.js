@@ -647,7 +647,7 @@ async function loadRecentApplications() {
     const recent = applications.slice(0, 5);
 
     if (!recent.length) {
-      recentApplicationsTable.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No applications yet. Volunteers apply from your open shifts.', actions: [{ label: 'See your shifts', href: '/pages/admin/opportunities.html' }] })}</td></tr>`;
+      recentApplicationsTable.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No applications yet. See your shifts, where volunteers can apply.', actions: [{ label: 'See your shifts', href: '/pages/admin/opportunities.html' }] })}</td></tr>`;
       return;
     }
 
@@ -698,7 +698,7 @@ async function loadRecentHours() {
     const recent = todayState.pendingHours.slice(-5).reverse();
 
     if (!recent.length) {
-      recentHoursTable.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No hours waiting. Hours appear here after volunteers check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
+      recentHoursTable.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No hours waiting. See hours by team while you wait for volunteers to check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
       return;
     }
 

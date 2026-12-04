@@ -97,6 +97,7 @@ async function loadStatus() {
 
 async function submit(event) {
   event.preventDefault();
+  const hadFocus = document.activeElement === buttonEl;
   const code = cleanCode(codeInput.value);
   if (!code) {
     codeLabel.hidden = false;
@@ -124,6 +125,10 @@ async function submit(event) {
   } finally {
     buttonEl.disabled = false;
     buttonEl.removeAttribute('aria-busy');
+    if (hadFocus && document.activeElement === document.body && messageEl) {
+      messageEl.tabIndex = -1;
+      messageEl.focus();
+    }
   }
 }
 

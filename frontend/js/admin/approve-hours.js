@@ -87,7 +87,7 @@ function removeRow(hoursId) {
   updatePendingCount();
 
   if (pendingHours.length === 0) {
-    hoursTableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No hours waiting for approval. New hours appear here after volunteers check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
+    hoursTableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No hours waiting for approval. See hours by team while you wait for volunteers to check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
   }
 }
 
@@ -95,7 +95,7 @@ function renderTable() {
   if (!hoursTableBody) return;
 
   if (!pendingHours.length) {
-    hoursTableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No hours waiting for approval. New hours appear here after volunteers check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
+    hoursTableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No hours waiting for approval. See hours by team while you wait for volunteers to check out.', actions: [{ label: 'See hours by team', href: '/pages/admin/hours-report.html' }] })}</td></tr>`;
     updatePendingCount();
     return;
   }

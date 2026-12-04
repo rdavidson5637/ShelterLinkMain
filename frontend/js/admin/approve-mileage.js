@@ -30,7 +30,7 @@ async function loadPending() {
   }
   const claims = await res.json();
   if (!claims.length) {
-    claimsBody.innerHTML = `<tr><td colspan="5">${emptyStateHtml({ title: 'No mileage claims waiting. New claims appear here when volunteers submit them.', actions: [{ label: 'Back to Today', href: '/pages/admin/dashboard.html' }] })}</td></tr>`;
+    claimsBody.innerHTML = `<tr><td colspan="5">${emptyStateHtml({ title: 'No mileage claims waiting. Go back to Today while you wait for new claims.', actions: [{ label: 'Back to Today', href: '/pages/admin/dashboard.html' }] })}</td></tr>`;
     return;
   }
   claimsBody.replaceChildren();
