@@ -9,9 +9,13 @@ async function create(userId, opportunityId, date, hours, options = {}) {
     }
 
     const verified = options.verified_by_checkin ? 1 : 0;
+    // Hours measured by a real check-in and check-out are approved on the spot
+    // (SL-NEXT-17). Hand-logged hours still wait for staff approval.
+    // approved is a literal 0 or 1 chosen here, never caller text.
+    const approved = options.approved ? 1 : 0;
     const sql = `
       INSERT INTO ${TABLE} (user_id, opportunity_id, date, hours, approved, verified_by_checkin)
-      VALUES (?, ?, ?, ?, 0, ?)
+      VALUES (?, ?, ?, ?, ${approved}, ?)
     `;
 
     const [result] = await pool.execute(sql, [userId, opportunityId || null, date, hours, verified]);

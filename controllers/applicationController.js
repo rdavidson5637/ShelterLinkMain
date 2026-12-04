@@ -2,7 +2,7 @@ const Application = require('../models/Application');
 const VolunteerProfile = require('../models/VolunteerProfile');
 const Opportunity = require('../models/Opportunity');
 const User = require('../models/User');
-const VolunteerHours = require('../models/VolunteerHours');
+const { recordCheckoutHours } = require('../utils/checkinHours');
 const Qualification = require('../models/Qualification');
 const Waiver = require('../models/Waiver');
 const SwapRequest = require('../models/SwapRequest');
@@ -742,22 +742,7 @@ async function checkOutApplication(req, res) {
       return res.status(400).json({ error: 'Unable to check out' });
     }
 
-    const inAt = new Date(updated.checked_in_at);
-    const outAt = new Date(updated.checked_out_at);
-    const rawHours = (outAt.getTime() - inAt.getTime()) / (1000 * 60 * 60);
-    const hours = Application.roundHoursToQuarter(Math.max(rawHours, 0));
-    const date = String(updated.opportunity_start_date || updated.checked_in_at).slice(0, 10);
-
-    let hoursRecord = null;
-    if (hours > 0) {
-      hoursRecord = await VolunteerHours.create(
-        userId,
-        updated.opportunity_id,
-        date,
-        hours,
-        { verified_by_checkin: true }
-      );
-    }
+    const hoursRecord = await recordCheckoutHours({ ...updated, user_id: updated.user_id ?? userId });
 
     return res.status(200).json({ application: updated, hours: hoursRecord });
   } catch (error) {

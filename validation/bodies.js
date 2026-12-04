@@ -975,6 +975,7 @@ const queries = {
   exportRange: z.object({ startDate: qdate, endDate: qdate, userId: qstr(20) }).strict(),
   exportOwn: z.object({ startDate: qdate, endDate: qdate }).strict(),
   impactReport: z.object({ startDate: qdate, endDate: qdate }).strict(),
+  hoursReport: z.object({ month: qstr(7) }).strict(),
   hoursStatement: z
     .object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
