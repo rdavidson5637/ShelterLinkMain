@@ -35,7 +35,8 @@ const twoFactor = require('./twoFactorController');
 const { recordSignInDevice } = require('../utils/deviceSummary');
 const { isBcryptHash } = require('../utils/importedAccount');
 const {
-  isDemoMode,
+  isDemoLoginAllowed,
+  FICTIONAL_EMAIL_SQL,
   isFictionalDemoEmail,
   demoManagerEmail,
   demoVolunteerEmail,
@@ -279,11 +280,12 @@ async function login(req, res) {
 
 /**
  * One-click demo sign-in (SL-NEXT-10).
- * Refused with 404 outside DEMO_MODE=true or on the live production origin,
- * and refuses any non-fictional email or mismatched role.
+ * Refused with 404 outside DEMO_MODE=true, on the live production origin or
+ * when NODE_ENV=production. Refuses any non-fictional email or mismatched
+ * role, and refuses outright when the database holds any real account.
  */
 async function demoLogin(req, res) {
-  if (!isDemoMode()) {
+  if (!isDemoLoginAllowed()) {
     return res.status(404).json({ error: 'API endpoint not found' });
   }
   if (!isBypass()) return runWithoutShelter(() => demoLogin(req, res));
@@ -291,6 +293,17 @@ async function demoLogin(req, res) {
     const { role, pushEndpoint } = req.body || {};
     if (role !== 'manager' && role !== 'volunteer') {
       return res.status(400).json({ error: 'Demo role must be manager or volunteer' });
+    }
+
+    // Same guard as the demo seed and reset: a passwordless sign-in is only
+    // offered on a database that holds fictional accounts and nothing else.
+    const [countRows] = await pool.execute(
+      `SELECT COUNT(*)::int AS real_accounts FROM users WHERE ${FICTIONAL_EMAIL_SQL}`
+    );
+    const realAccounts = Number(countRows && countRows[0] ? countRows[0].real_accounts : NaN);
+    if (!Number.isFinite(realAccounts) || realAccounts > 0) {
+      console.error('[Auth] demoLogin refused: database holds non-fictional accounts');
+      return res.status(403).json({ error: 'Demo login is only available on a demo database' });
     }
 
     const email = role === 'manager' ? demoManagerEmail() : demoVolunteerEmail();

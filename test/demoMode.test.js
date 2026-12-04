@@ -215,6 +215,7 @@ test('demoLogin signs in fictional manager and volunteer accounts and rejects ro
   };
 
   mock.setHandler(async (sql, params) => {
+    if (/COUNT\(\*\)::int AS real_accounts/.test(sql)) return [[{ real_accounts: 0 }]];
     if (/FROM users/.test(sql)) {
       const email = String(params[0] || '').toLowerCase();
       if (email === managerRow.email) return [[managerRow]];
@@ -246,6 +247,7 @@ test('demoLogin signs in fictional manager and volunteer accounts and rejects ro
 
   // Role mismatch: if demo.volunteer@example.com were somehow admin, refuse
   mock.setHandler(async (sql) => {
+    if (/COUNT\(\*\)::int AS real_accounts/.test(sql)) return [[{ real_accounts: 0 }]];
     if (/FROM users/.test(sql)) return [[{ ...volunteerRow, role: 'admin' }]];
     return [[]];
   });
@@ -482,4 +484,41 @@ test('live DB: db:demo seeds Crosskennan Demo Shelter with 12 open shifts over 7
       await c.query(`DROP DATABASE IF EXISTS ${DEMO_DB_NAME}`);
     }).catch(() => {});
   }
+});
+
+test('demoLogin refuses when NODE_ENV=production even with DEMO_MODE on a non-live origin', async () => {
+  mock.setHandler(async () => [[]]);
+  await withEnv({ NODE_ENV: 'production', DEMO_MODE: 'true', APP_URL: 'https://staging.example.com' }, async () => {
+    const res = makeRes();
+    await authController.demoLogin(makeReq({ role: 'manager' }), res);
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(demoLoginOptions(), []);
+  });
+});
+
+test('demoLogin refuses when the database holds any real account', async () => {
+  let looked = false;
+  mock.setHandler(async (sql) => {
+    if (/COUNT\(\*\)::int AS real_accounts/.test(sql)) return [[{ real_accounts: 3 }]];
+    if (/FROM users/.test(sql)) {
+      looked = true;
+      return [[{ user_id: 1, email: 'demo.manager@example.com', role: 'admin', shelter_id: 1 }]];
+    }
+    return [[]];
+  });
+  await withEnv({ NODE_ENV: 'development', DEMO_MODE: 'true', APP_URL: 'http://localhost:3000' }, async () => {
+    const res = makeRes();
+    await authController.demoLogin(makeReq({ role: 'manager' }), res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(looked, false, 'no account is loaded once real accounts are seen');
+  });
+});
+
+test('demoLogin fails closed when the real-account count cannot be read', async () => {
+  mock.setHandler(async () => [[]]);
+  await withEnv({ NODE_ENV: 'development', DEMO_MODE: 'true', APP_URL: 'http://localhost:3000' }, async () => {
+    const res = makeRes();
+    await authController.demoLogin(makeReq({ role: 'manager' }), res);
+    assert.equal(res.statusCode, 403);
+  });
 });

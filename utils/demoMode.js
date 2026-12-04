@@ -46,6 +46,16 @@ function isDemoMode(env = process.env) {
   return true;
 }
 
+/**
+ * One-click demo sign-in skips the password, so it is stricter than demo
+ * mode itself: never when NODE_ENV=production. A staging demo copy must run
+ * with NODE_ENV=staging (or development) to offer the demo buttons.
+ */
+function isDemoLoginAllowed(env = process.env) {
+  if (!isDemoMode(env)) return false;
+  return String(env.NODE_ENV || '').trim().toLowerCase() !== 'production';
+}
+
 function isFictionalDemoEmail(email) {
   const clean = String(email || '').trim().toLowerCase();
   return clean.endsWith('@example.com') || clean.endsWith('@shelterlink.org');
@@ -64,7 +74,7 @@ function demoVolunteerEmail(env = process.env) {
 }
 
 function demoLoginOptions(env = process.env) {
-  if (!isDemoMode(env)) return [];
+  if (!isDemoLoginAllowed(env)) return [];
   return [
     {
       role: 'manager',
@@ -156,6 +166,7 @@ module.exports = {
   FICTIONAL_EMAIL_SQL,
   isProductionOrigin,
   isDemoMode,
+  isDemoLoginAllowed,
   isFictionalDemoEmail,
   demoManagerEmail,
   demoVolunteerEmail,

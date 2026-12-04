@@ -794,3 +794,80 @@ test('UI markup, single Claim button booking reuse, SRI, and DESIGN-BRIEF guardr
   assert.doesNotMatch(block, /linear-gradient|radial-gradient|box-shadow:\s*0\s+0\s+\d+px/i);
   assert.doesNotMatch(block, /color:\s*var\(--accent\)\s*;/);
 });
+
+test('POST urgent-cover on an existing shift validates dates before claiming the daily key', async () => {
+  mock.resetCalls();
+  emails.length = 0;
+  claims.length = 0;
+  const existing = baseShift({ opportunity_id: 41, spots_filled: 1, max_volunteers: 2, urgent_flagged_at: null });
+  mock.setHandler(async (sql) => {
+    if (/FROM qualifications/i.test(sql) && !/opportunity_qualifications/i.test(sql)) {
+      return [[{ id: 1, name: 'Dog Handling' }]];
+    }
+    if (/FROM shelter_closures/i.test(sql)) return [[]];
+    if (/WHERE opportunity_id = \?/i.test(sql) && /SELECT/i.test(sql)) return [[existing]];
+    return [[]];
+  });
+
+  const res = makeRes();
+  await postUrgentCoverCard(
+    makeReq({
+      body: {
+        opportunity_id: 41,
+        places_needed: 1,
+        qualification_ids: [1],
+        start_date: '2099-01-02 12:00:00',
+        end_date: '2099-01-02 09:00:00',
+      },
+    }),
+    res
+  );
+  assert.equal(res.statusCode, 400);
+  assert.equal(claims.length, 0, 'a rejected request must not burn the daily claim');
+  assert.ok(!mock.calls.some((c) => /UPDATE opportunities/i.test(c.sql)), 'nothing written');
+  assert.equal(emails.length, 0);
+});
+
+test('POST urgent-cover never shrinks an existing shift and only adds qualifications', async () => {
+  mock.resetCalls();
+  emails.length = 0;
+  claims.length = 0;
+  const existing = baseShift({ opportunity_id: 42, spots_filled: 1, max_volunteers: 6, urgent_flagged_at: null });
+  let updatedMax = null;
+  let deleted = false;
+  let insertSql = '';
+  mock.setHandler(async (sql, params) => {
+    if (/FROM qualifications/i.test(sql) && !/opportunity_qualifications/i.test(sql)) {
+      return [[{ id: 1, name: 'Dog Handling' }]];
+    }
+    if (/FROM shelter_closures/i.test(sql)) return [[]];
+    if (/UPDATE opportunities/i.test(sql) && /max_volunteers/i.test(sql)) {
+      updatedMax = Number(params[0]);
+      return [{ affectedRows: 1 }];
+    }
+    if (/DELETE FROM opportunity_qualifications/i.test(sql)) { deleted = true; return [{ affectedRows: 1 }]; }
+    if (/SELECT qualification_id FROM opportunity_qualifications/i.test(sql)) return [[{ qualification_id: 2 }]];
+    if (/INSERT INTO opportunity_qualifications/i.test(sql)) { insertSql = sql; return [{ affectedRows: 1 }]; }
+    if (/UPDATE opportunities/i.test(sql) && /is_urgent/i.test(sql)) return [{ affectedRows: 1 }];
+    if (/FROM opportunity_qualifications/i.test(sql)) return [[{ opportunity_id: 42, id: 1, name: 'Dog Handling' }]];
+    if (/WHERE opportunity_id = \?/i.test(sql) && /SELECT/i.test(sql) && !/users/i.test(sql)) {
+      return [[{ ...existing, is_urgent: 1 }]];
+    }
+    if (/INSERT INTO admin_messages/i.test(sql)) return [{ insertId: 57 }];
+    if (/FROM admin_messages/i.test(sql)) return [[{ id: 57, recipient_count: 0 }]];
+    if (/FROM shelter_settings/i.test(sql)) return [[{ min_volunteer_age: null }]];
+    return [[]];
+  });
+
+  const res = makeRes();
+  await postUrgentCoverCard(
+    makeReq({ body: { opportunity_id: 42, places_needed: 2, qualification_ids: [1] } }),
+    res
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(updatedMax, 6, 'capacity stays at 6, not cut to filled + needed');
+  assert.equal(deleted, false, 'existing qualification requirements are kept');
+  assert.match(insertSql, /ON CONFLICT/i);
+  assert.deepEqual(res.body.changes.max_volunteers, { from: 6, to: 6 });
+  assert.deepEqual(res.body.changes.added_qualification_ids, [1]);
+});
