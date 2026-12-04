@@ -5,6 +5,7 @@ const { recordAudit } = require('../middleware/auditLog');
 const User = require('../models/User');
 const { isStaffOrAdmin, isAdminUser } = require('../middleware/auth');
 const emailService = require('../utils/emailService');
+const notify = require('../utils/notify');
 const { currentShelterName } = require('../utils/shelterBrand');
 const { pool } = require('../config/database');
 const { currentShelterId, isBypass, runWithShelter, runWithoutShelter } = require('../utils/shelterContext');
@@ -440,6 +441,129 @@ async function getOnboardingPipeline(req, res) {
   }
 }
 
+function buildAppLink(targetPath) {
+  const safePath =
+    typeof targetPath === 'string' && targetPath.startsWith('/') && !targetPath.startsWith('//')
+      ? targetPath
+      : '/pages/volunteer/dashboard.html';
+  const base = (process.env.APP_URL || '').replace(/\/$/, '');
+  return base ? `${base}${safePath}` : safePath;
+}
+
+/**
+ * Staff explicit-click onboarding nudge for a non-ready applicant.
+ * Email + push only (SMS remains disabled). Audited in audit_log with a 24h cooldown.
+ */
+async function sendOnboardingNudge(req, res) {
+  try {
+    if (!ensureAuth(req, res)) return;
+    if (!isStaffOrAdmin(req)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ error: 'Valid volunteer id is required' });
+    }
+
+    const entry = await Vetting.getOnboardingPipelineForUser(userId);
+    if (!entry) {
+      return res.status(404).json({ error: 'Volunteer not found' });
+    }
+    if (entry.visible_stage === 'ready') {
+      return res.status(400).json({ error: 'This volunteer is already ready for shifts.' });
+    }
+    if (!entry.can_send_nudge) {
+      return res.status(400).json({
+        error: `This step is owned by ${entry.owner}. Open the volunteer record to continue.`,
+      });
+    }
+    if (entry.recently_nudged) {
+      return res.status(409).json({
+        error: 'A nudge was already sent for this volunteer in the last 24 hours.',
+      });
+    }
+
+    let recipient = null;
+    let recipientRole = 'applicant';
+    let forVolunteerName = null;
+    if (entry.owner_role === 'buddy' && entry.buddy_user_id) {
+      recipient = await User.findById(entry.buddy_user_id);
+      recipientRole = 'buddy';
+      forVolunteerName = entry.name;
+    } else {
+      recipient = await User.findById(userId);
+    }
+    if (!recipient) {
+      return res.status(404).json({ error: 'Recipient not found' });
+    }
+
+    const targetPath = entry.nudge_target_path || '/pages/volunteer/dashboard.html';
+    const nextStepText =
+      recipientRole === 'buddy'
+        ? entry.next_step
+        : entry.volunteer_next_step || entry.next_step;
+
+    const delivery = await notify.notifyOnboardingNudge(recipient, {
+      stageLabel: entry.visible_stage_label,
+      nextStep: nextStepText,
+      link: buildAppLink(targetPath),
+      targetPath,
+      forVolunteerName,
+    });
+
+    const nudgedAt = new Date().toISOString();
+    try {
+      await recordAudit(req, {
+        action: 'onboarding.pipeline.nudge',
+        entityType: 'volunteer',
+        entityId: String(userId),
+        detail: {
+          stage: entry.visible_stage,
+          owner_role: entry.owner_role,
+          recipient_role: recipientRole,
+          recipient_user_id: Number(recipient.user_id),
+          next_step: nextStepText,
+          email_sent: delivery.email.sent,
+          push_sent: delivery.push.sent,
+        },
+      });
+      if (res.locals) res.locals.auditWritten = true;
+    } catch (auditError) {
+      console.error('[Vetting] onboarding nudge audit failed:', auditError.message);
+    }
+
+    const recipientLabel =
+      recipientRole === 'buddy'
+        ? entry.buddy_name || 'their assigned buddy'
+        : entry.name;
+    const message = delivery.delivered
+      ? `Nudge sent to ${recipientLabel} for ${entry.visible_stage_label}.`
+      : `Nudge recorded for ${recipientLabel} (email and push are not configured in this environment).`;
+
+    return res.status(200).json({
+      nudged: true,
+      user_id: userId,
+      stage: entry.visible_stage,
+      stage_label: entry.visible_stage_label,
+      owner: entry.owner,
+      recipient_role: recipientRole,
+      next_step: nextStepText,
+      delivered: delivery.delivered,
+      channels: {
+        email: delivery.email,
+        push: delivery.push,
+        sms: delivery.sms,
+      },
+      nudged_at: nudgedAt,
+      message,
+    });
+  } catch (error) {
+    console.error('[Vetting] sendOnboardingNudge error:', error.message);
+    if (error.status === 404) return res.status(404).json({ error: 'Not found' });
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 async function getPublicReference(req, res) {
   if (!currentShelterId() && !isBypass()) {
     return runWithoutShelter(() => getPublicReference(req, res));
@@ -579,6 +703,7 @@ module.exports = {
   upsertBackgroundCheck,
   getOnboardingChecklist,
   getOnboardingPipeline,
+  sendOnboardingNudge,
   getPublicReference,
   getPublicReferenceLogo,
   submitPublicReference,

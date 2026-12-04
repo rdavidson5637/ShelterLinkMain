@@ -16,6 +16,7 @@ const {
   upsertBackgroundCheck,
   getOnboardingChecklist,
   getOnboardingPipeline,
+  sendOnboardingNudge,
 } = require('../controllers/vettingController');
 
 const { validateBody, positiveParam } = require('../middleware/validate');
@@ -36,6 +37,13 @@ router.get('/me/onboarding', isAuthenticated, getOnboardingChecklist);
 
 // Staff / admin
 router.get('/admin/pipeline', isAuthenticated, requireStaff, getOnboardingPipeline);
+router.post(
+  '/admin/pipeline/:userId/nudge',
+  isAuthenticated,
+  requireStaff,
+  validateBody(bodies.empty),
+  sendOnboardingNudge
+);
 router.get('/admin/expiring', isAuthenticated, requireStaff, listExpiringChecks);
 router.get('/volunteers/:userId/references', isAuthenticated, requireStaff, listVolunteerReferences);
 router.post('/volunteers/:userId/references', isAuthenticated, requireStaff, validateBody(bodies.referenceRequest), requestReference);

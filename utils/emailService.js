@@ -1109,6 +1109,37 @@ async function sendReferenceRequestEmail(refereeEmail, details = {}) {
   return sendEmail(refereeEmail, parts.subject, parts.html, parts.text);
 }
 
+function buildOnboardingNudge(details = {}, brand = { name: '', namePlain: '', signoff: 'ShelterLink' }) {
+  const recipientName = escapeHtml(details.recipientName || 'there');
+  const stageLabel = escapeHtml(details.stageLabel || 'Onboarding');
+  const nextStep = escapeHtml(details.nextStep || 'Complete your next onboarding step.');
+  const shelter = brand.name ? ` at ${brand.name}` : '';
+  const link = details.link ? escapeHtml(details.link) : '';
+  const subjectSuffix = brand.namePlain ? ` / ${brand.namePlain}` : '';
+  const forVolunteerNote = details.forVolunteerName
+    ? `<p>This is a quick reminder about <strong>${escapeHtml(details.forVolunteerName)}</strong>'s onboarding${shelter}.</p>`
+    : `<p>This is a quick reminder about your volunteer onboarding${shelter}.</p>`;
+  const linkHtml = link ? `<p><a href="${link}">Open ShelterLink to continue</a></p>` : '';
+
+  return withText(
+    `Volunteer onboarding reminder - ${details.stageLabel || 'Next step'}${subjectSuffix}`,
+    `
+    <p>Hello ${recipientName},</p>
+    ${forVolunteerNote}
+    <p><strong>Current stage:</strong> ${stageLabel}</p>
+    <p><strong>Next step:</strong> ${nextStep}</p>
+    ${linkHtml}
+    <p>Thank you,<br/>${brand.signoff}</p>
+    `
+  );
+}
+
+async function sendOnboardingNudge(toEmail, details = {}) {
+  const brand = await brandBits();
+  const parts = buildOnboardingNudge(details, brand);
+  return sendEmail(toEmail, parts.subject, parts.html, parts.text);
+}
+
 module.exports = {
   currentShelterName,
   brandBits,
@@ -1174,4 +1205,6 @@ module.exports = {
   sendVolunteerShiftNoteAlert,
   buildReferenceRequest,
   sendReferenceRequestEmail,
+  buildOnboardingNudge,
+  sendOnboardingNudge,
 };
