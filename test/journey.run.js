@@ -258,6 +258,13 @@ async function journey(port, admin) {
   assert.equal(hoursReport.totals.hours, 2, `hours by team ${JSON.stringify(hoursReport)}`);
   assert.deepEqual(hoursReport.table.rows, [['Kennel block', 2, 1, 1, 2]]);
   assert.deepEqual(hoursReport.table.total, ['All teams', 2, 1, 1, 2]);
+  // SL-NEXT-24: the volunteer's first approved hours make them a new starter,
+  // and the summary repeats the same figures.
+  assert.deepEqual(hoursReport.starters, { volunteers: 1 }, `starters ${JSON.stringify(hoursReport)}`);
+  assert.match(hoursReport.summary, /1 volunteer gave 2 hours of approved volunteer time across 1 shift\./);
+  const figuresCsv = await staffA.get(`/api/admin/reports/hours-figures.csv?month=${month}`);
+  assert.equal(figuresCsv.status, 200, `figures CSV ${figuresCsv.text.slice(0, 200)}`);
+  assert.match(figuresCsv.text, /"New starters",1/);
   const hoursCsv = await staffA.get(`/api/admin/reports/hours.csv?month=${month}`);
   assert.equal(hoursCsv.status, 200, `hours csv -> ${hoursCsv.status}`);
   const csvLines = hoursCsv.text.trim().split('\n');
