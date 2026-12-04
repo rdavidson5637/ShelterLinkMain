@@ -91,3 +91,44 @@ The script refuses production and any database that is not on localhost.
 
 Run `npm run db:reset` and step 4 again. To remove the database
 completely: `dropdb shelterlink`.
+
+---
+
+## Seeded Demo Mode (Crosskennan Demo Shelter — SL-NEXT-10)
+
+For a self-contained demo copy with one-click manager and volunteer logins,
+12 open shifts across the next 7 days (kennels, cattery, and dog walking),
+6 fictional demo volunteers with qualifications, and 2 short shifts so the
+amber/green coverage colours show up immediately:
+
+1. Point `.env` at a local or dedicated staging database (never live
+   production — `db:demo` refuses on `shelterlink.online` or any database
+   containing non-fictional accounts):
+
+   ```sh
+   DEMO_MODE=true npm run db:demo
+   DEMO_MODE=true npm run dev
+   ```
+
+2. Open <http://localhost:3000> (or `/s/crosskennan-demo`):
+   - A **Demo mode** banner marks every page clearly as fictional data.
+   - The homepage photo frame shows a plain labelled placeholder awaiting
+     written sanctuary permission and credit (no stock photo).
+
+3. Open <http://localhost:3000/login.html>:
+   - **Log in as demo manager** (`demo.manager@example.com`, Jordan Vance) —
+     opens the staff dashboard, Day Sheet (today's cover), and Week Sheet
+     (amber `Short` cover on today and tomorrow; green `Partly filled` across
+     the rest of the 7-day schedule).
+   - **Log in as demo volunteer** (`demo.volunteer@example.com`, Sam Brooks) —
+     approved and trusted for instant booking; can claim today's short
+     Morning Dog Walking shift (`DWK42A`) and check in immediately.
+
+4. To refresh the demo dataset in place without dropping the schema:
+
+   ```sh
+   DEMO_MODE=true npm run db:demo-reset
+   ```
+
+   When `DEMO_MODE=true`, the `demoReset` scheduled job also refreshes the
+   demo data automatically in the 03:xx hour (shelter time).

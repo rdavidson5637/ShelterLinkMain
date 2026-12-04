@@ -82,6 +82,67 @@ function applyPublicSeo(brand) {
   }
 }
 
+function applyDemoModeUi(brand) {
+  if (typeof document === 'undefined' || !brand || brand.demoMode !== true) return;
+
+  if (!document.getElementById('demoModeBanner') && document.body) {
+    const banner = document.createElement('div');
+    banner.id = 'demoModeBanner';
+    banner.className = 'demo-banner';
+    banner.setAttribute('role', 'region');
+    banner.setAttribute('aria-label', 'Demo mode notice');
+
+    const inner = document.createElement('div');
+    inner.className = 'container demo-banner-inner';
+
+    const copy = document.createElement('span');
+    const tag = document.createElement('strong');
+    tag.textContent = 'Demo mode';
+    copy.append(
+      tag,
+      document.createTextNode(
+        ` · ${brand.name} uses fictional people, animals, and shifts.`
+      )
+    );
+    inner.appendChild(copy);
+
+    const isLoginPage =
+      typeof window !== 'undefined' &&
+      /\/login\.html$/i.test(window.location?.pathname || '');
+    if (!isLoginPage) {
+      const link = document.createElement('a');
+      link.href = '/login.html';
+      link.textContent = 'Demo logins';
+      inner.appendChild(link);
+    }
+
+    banner.appendChild(inner);
+    const skip = document.body.querySelector(':scope > .skip-link');
+    if (skip && skip.nextSibling) {
+      document.body.insertBefore(banner, skip.nextSibling);
+    } else if (skip) {
+      document.body.appendChild(banner);
+    } else {
+      document.body.prepend(banner);
+    }
+  }
+
+  const placeholder = brand.demoPhotoPlaceholder;
+  if (placeholder) {
+    const media = document.querySelector('.hero-media');
+    const text = document.querySelector('.hero-media-placeholder');
+    if (media && placeholder.ariaLabel) {
+      media.setAttribute('aria-label', placeholder.ariaLabel);
+    }
+    if (text && placeholder.heading && placeholder.body) {
+      text.replaceChildren();
+      const strong = document.createElement('strong');
+      strong.textContent = placeholder.heading;
+      text.append(strong, document.createTextNode(placeholder.body));
+    }
+  }
+}
+
 export function applyShelterBrand(brand) {
   if (typeof document === 'undefined' || !brand || !brand.name) return;
   document.querySelectorAll('[data-shelter-name]').forEach((el) => {
@@ -94,6 +155,7 @@ export function applyShelterBrand(brand) {
   applyPublicSeo(brand);
 
   applyColourTokens(brand.colourTokens || null);
+  applyDemoModeUi(brand);
 
   if (!brand.hasLogo) return;
   const logoUrl = brand.logoUrl || withShelterQuery('/api/public/brand/logo');

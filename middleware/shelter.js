@@ -18,6 +18,7 @@ const {
 } = require('../utils/publicOpportunityFilter');
 const { excludeTestOpportunities } = require('../utils/testOpportunityGuard');
 const { pageMeta, injectSeoIntoHtml, publicOrigin } = require('../utils/seo');
+const { isDemoMode, DEMO_SHELTER_SLUG } = require('../utils/demoMode');
 
 let assisiId = null;
 const htmlTemplateCache = new Map();
@@ -38,6 +39,17 @@ function requestCarriesShelterId(req) {
 
 async function assisiShelterId() {
   if (assisiId) return assisiId;
+  if (isDemoMode()) {
+    const [demoRows] = await runWithoutShelter(() => pool.execute(
+      `SELECT id FROM shelters WHERE slug = ? LIMIT 1`,
+      [DEMO_SHELTER_SLUG]
+    ));
+    const demoId = Number(demoRows[0] && demoRows[0].id);
+    if (Number.isInteger(demoId) && demoId > 0) {
+      assisiId = demoId;
+      return assisiId;
+    }
+  }
   const [rows] = await runWithoutShelter(() => pool.execute(
     `SELECT id FROM shelters WHERE slug = 'assisi' LIMIT 1`
   ));
@@ -191,6 +203,7 @@ async function publicShelterId(req) {
 }
 
 function _resetSlugCacheForTests() {
+  assisiId = null;
   slugCache.clear();
   statusCache.clear();
 }
