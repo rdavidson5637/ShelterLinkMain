@@ -42,6 +42,8 @@ function withRows(rows = ROWS, pending = { hours: '4.50', records: '2' }) {
   mock.setHandler(async (sql) => {
     if (/approved = 1/.test(sql) && /FROM volunteer_hours vh/.test(sql)) return [rows];
     if (/approved = 0/.test(sql)) return [[pending]];
+    if (/first_date/.test(sql)) return [[{ volunteers: '2' }]];
+    if (/no_show/.test(sql)) return [[{ places: '9', no_shows: '1' }]];
     return [[]];
   });
 }
@@ -191,8 +193,8 @@ test('fetchHoursReport counts approved hours only, dated within the month', asyn
   withRows();
   await runWithShelter(1, () => ctrl.fetchHoursReport(MONTH));
 
-  assert.equal(mock.calls.length, 2);
-  const [approvedCall, pendingCall] = mock.calls;
+  assert.equal(mock.calls.length, 4);
+  const [approvedCall, pendingCall, starterCall, attendanceCall] = mock.calls;
   assert.match(approvedCall.sql, /vh\.approved = 1/);
   assert.match(approvedCall.sql, /LEFT JOIN opportunities o ON o\.opportunity_id = vh\.opportunity_id/);
   assert.match(approvedCall.sql, /vh\.date >= \?::date/);
@@ -200,6 +202,14 @@ test('fetchHoursReport counts approved hours only, dated within the month', asyn
   assert.deepEqual(approvedCall.params, [MONTH.startDate, MONTH.endDate]);
   assert.match(pendingCall.sql, /approved = 0/);
   assert.deepEqual(pendingCall.params, [MONTH.startDate, MONTH.endDate]);
+  // New starters: first approved hours (ever, at this shelter) dated in the month.
+  assert.match(starterCall.sql, /MIN\(date\) AS first_date/);
+  assert.match(starterCall.sql, /WHERE approved = 1\s+GROUP BY user_id/);
+  assert.deepEqual(starterCall.params, [MONTH.startDate, MONTH.endDate]);
+  // No-shows: booked places on shifts in the month that have started.
+  assert.match(attendanceCall.sql, /a\.status IN \('accepted', 'approved'\)/);
+  assert.match(attendanceCall.sql, /o\.start_date <= CURRENT_TIMESTAMP/);
+  assert.deepEqual(attendanceCall.params, [MONTH.startDate, MONTH.endDate]);
   // No names or contact details are read.
   for (const call of mock.calls) {
     assert.doesNotMatch(call.sql, /\bname\b|email|phone|FROM users/i);
@@ -209,7 +219,7 @@ test('fetchHoursReport counts approved hours only, dated within the month', asyn
 test('report queries touch tenant tables, so the shelter-bound pool scopes them to one shelter', () => {
   const src = fs.readFileSync(path.join(ROOT, 'controllers/hoursReportController.js'), 'utf8');
   const sqls = src.match(/`[\s\S]*?`/g).filter((s) => /SELECT/.test(s));
-  assert.equal(sqls.length, 2);
+  assert.equal(sqls.length, 4);
   for (const sql of sqls) assert.ok(mentionsTenantTable(sql), sql);
   // Nothing in the report widens the scope.
   assert.doesNotMatch(src, /runAsPlatform|bypass|shelter_id/);
@@ -291,6 +301,11 @@ test('the page renders the API table and links the matching CSV', () => {
   assert.match(html, /<tfoot id="hoursFoot">/);
   assert.match(html, /src="\/js\/admin\/hours-report\.js"/);
   assert.match(js, /report\.table/);
+  assert.match(js, /report\.figures/);
+  assert.match(js, /report\.summary/);
+  assert.match(js, /\/admin\/reports\/hours-figures\.csv\?/);
+  assert.match(html, /id="hoursSummary"/);
+  assert.match(html, /id="hoursCopySummary"/);
   assert.match(js, /\/admin\/reports\/hours\.csv\?/);
   assert.match(js, /\/admin\/reports\/hours\?/);
   assert.doesNotMatch(js, /innerHTML/);

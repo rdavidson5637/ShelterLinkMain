@@ -2,6 +2,10 @@
  * Hours by team (SL-NEXT-17): one month of approved volunteer hours, one row
  * per team. The table comes straight from report.table, the same rows the
  * CSV export writes, so the download always matches what is on screen.
+ *
+ * SL-NEXT-24: the trustee figures (report.figures) and the plain-words
+ * summary (report.summary) are built on the server from the same data and
+ * shown here as given. This file does no arithmetic of its own.
  */
 import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole } from '../auth.js';
@@ -18,6 +22,11 @@ const bodyEl = document.getElementById('hoursBody');
 const footEl = document.getElementById('hoursFoot');
 const pendingEl = document.getElementById('hoursPending');
 const csvLink = document.getElementById('hoursCsvLink');
+const figuresEl = document.getElementById('hoursFigures');
+const summaryEl = document.getElementById('hoursSummary');
+const copyButton = document.getElementById('hoursCopySummary');
+const copyStatusEl = document.getElementById('hoursCopyStatus');
+const figuresCsvLink = document.getElementById('hoursFiguresCsvLink');
 const logoutButton = document.getElementById('logoutButton');
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -55,6 +64,36 @@ function tableRow(values, cellTag) {
     tr.appendChild(td);
   });
   return tr;
+}
+
+function renderFigures(figures) {
+  const items = [];
+  for (const [label, value] of figures.rows) {
+    if (label === 'Month') continue;
+    const wrap = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = String(value);
+    wrap.append(dt, dd);
+    items.push(wrap);
+  }
+  figuresEl.replaceChildren(...items);
+}
+
+async function copySummary() {
+  const text = summaryEl.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    copyStatusEl.textContent = 'Summary copied.';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(summaryEl);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    copyStatusEl.textContent = 'Summary selected. Press Ctrl+C or Cmd+C to copy.';
+  }
 }
 
 function render(report) {
@@ -102,9 +141,15 @@ function render(report) {
     pendingEl.hidden = true;
   }
 
+  renderFigures(report.figures);
+  summaryEl.textContent = report.summary;
+  copyStatusEl.textContent = '';
+
   const query = new URLSearchParams({ month: report.month }).toString();
   csvLink.href = `${API_URL}/admin/reports/hours.csv?${query}`;
   csvLink.setAttribute('download', `hours-by-team-${report.month}.csv`);
+  figuresCsvLink.href = `${API_URL}/admin/reports/hours-figures.csv?${query}`;
+  figuresCsvLink.setAttribute('download', `trustee-figures-${report.month}.csv`);
   resultsEl.hidden = false;
 }
 
@@ -160,6 +205,10 @@ async function init() {
     const today = new Date();
     monthInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   }
+
+  copyButton.addEventListener('click', () => {
+    copySummary();
+  });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
