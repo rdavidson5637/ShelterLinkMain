@@ -513,9 +513,15 @@ function renderTodayHeatmap(vm) {
   const tr = document.createElement('tr');
 
   vm.heatDays.forEach((day) => {
+    const cover = day.rotaCover || null;
     const th = document.createElement('th');
     th.scope = 'col';
-    th.className = `coverage-heat-cell is-${day.level || 'none'}${day.isToday ? ' is-today' : ''}`;
+    const toneClass = cover ? ` is-cover-${cover.tone}` : '';
+    th.className = `coverage-heat-cell is-${day.level || 'none'}${toneClass}${day.isToday ? ' is-today' : ''}`;
+    if (cover) {
+      th.dataset.coverState = cover.state;
+      th.dataset.coverTone = cover.tone;
+    }
 
     const link = document.createElement('a');
     link.className = 'today-heat-link';
@@ -529,11 +535,14 @@ function renderTodayHeatmap(vm) {
 
     const levelLabel = document.createElement('span');
     levelLabel.className = 'coverage-heat-level';
-    levelLabel.textContent = day.level_label || 'Cover';
+    levelLabel.textContent = cover ? cover.label : day.level_label || 'Cover';
 
     const counts = document.createElement('span');
     counts.className = 'coverage-heat-counts';
-    counts.textContent = day.coverNumber;
+    counts.textContent =
+      cover && cover.shiftCount > 0
+        ? `${cover.neededText} · ${day.coverNumber}`
+        : day.coverNumber;
 
     link.append(dayLabel, levelLabel, counts);
     th.appendChild(link);

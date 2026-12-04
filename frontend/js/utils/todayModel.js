@@ -4,6 +4,8 @@
  * /admin/this-week, /admin/stats, /hours/pending) with zero DOM dependency.
  */
 
+import { classifyDayCover } from './rotaCoverModel.js';
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Monday (YYYY-MM-DD) of the ISO week containing dateIso. */
@@ -353,10 +355,12 @@ export function buildTodayViewModel({
     });
   }
 
+  const daysByDate = new Map(days.map((day) => [day.date, day]));
   const heatDays = (weekSheet?.coverage?.days || []).map((d) => ({
     ...d,
     isToday: d.date === today,
     coverNumber: dayCoverNumber(d),
+    rotaCover: classifyDayCover(daysByDate.get(d.date) || null, d),
     href: daySheetHref(d.date),
   }));
 
