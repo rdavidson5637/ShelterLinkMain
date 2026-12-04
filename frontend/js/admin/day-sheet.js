@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { formatShiftWhen, toIsoDateLocal } from '../utils/dateFormat.js';
+import { ADD_SHIFT_HREF, emptyStateHtml } from '../utils/emptyStates.js';
 
 const sheetDateInput = document.getElementById('sheetDate');
 const loadButton = document.getElementById('loadButton');
@@ -135,7 +136,7 @@ async function loadSheet() {
     }
     const sheet = await res.json();
     if (!sheet.opportunities?.length) {
-      contentEl.innerHTML = `<p>No shifts on ${escapeHtml(sheet.date)}.</p>`;
+      contentEl.innerHTML = emptyStateHtml({ title: `No shifts on ${sheet.date}. Add a shift, or pick another date above.`, actions: [{ label: 'Add a shift', href: ADD_SHIFT_HREF }] });
       return;
     }
     contentEl.innerHTML = `

@@ -2,6 +2,7 @@ import { apiRequest } from '../config.js';
 import { requireAuth, logout, isStaffOrAdminRole } from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { showConfirm } from '../components/confirmDialog.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const listEl = document.getElementById('eventList');
@@ -28,7 +29,7 @@ function formatDate(value) {
 function renderItems(items) {
   if (!listEl) return;
   if (!items.length) {
-    listEl.innerHTML = '<p class="event-empty">No events yet.</p>';
+    listEl.innerHTML = emptyStateHtml({ title: 'No events yet. Create your first shelter event.', actions: [{ label: 'Create an event', href: '#eventForm' }] });
     return;
   }
 

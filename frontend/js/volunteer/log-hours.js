@@ -3,6 +3,7 @@ import { requireAuth, logout } from '../auth.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
 import { formatDateOnly } from '../utils/dateFormat.js';
 import { createStatusBadge } from '../components/statusBadge.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const logHoursForm = document.getElementById('logHoursForm');
 const opportunitySelect = document.getElementById('opportunityId');
@@ -89,7 +90,7 @@ async function loadRecentHours() {
     const recentHours = hours.slice(0, 10);
 
     if (!recentHours.length) {
-      hoursTableBody.innerHTML = '<tr><td colspan="4">No hours logged yet</td></tr>';
+      hoursTableBody.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No hours logged yet. Log the hours from your last shift above.', actions: [{ label: 'Log hours', href: '#logHoursForm' }] })}</td></tr>`;
       return;
     }
 

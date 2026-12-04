@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout } from '../auth.js';
 import { formatDateOnly } from '../utils/dateFormat.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const form = document.getElementById('mileageForm');
@@ -31,7 +32,7 @@ async function loadClaims() {
   }
   const claims = await res.json();
   if (!claims.length) {
-    claimsBody.innerHTML = '<tr><td colspan="4">No mileage claims yet.</td></tr>';
+    claimsBody.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No mileage claims yet. Claim your first journey above.', actions: [{ label: 'Claim mileage', href: '#mileageForm' }] })}</td></tr>`;
     return;
   }
   claimsBody.replaceChildren();

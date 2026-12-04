@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isAdminRole} from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const form = document.getElementById('messageForm');
 const messageEl = document.getElementById('message');
@@ -64,7 +65,7 @@ async function loadHistory() {
     }
     const rows = await res.json();
     if (!Array.isArray(rows) || !rows.length) {
-      historyTableBody.innerHTML = '<tr><td colspan="4">No messages sent yet</td></tr>';
+      historyTableBody.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No messages sent yet. Write your first message above.', actions: [{ label: 'Write a message', href: '#messageForm' }] })}</td></tr>`;
       return;
     }
     historyTableBody.innerHTML = '';

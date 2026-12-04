@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const form = document.getElementById('inductionForm');
 const formTitle = document.getElementById('formTitle');
@@ -60,7 +61,7 @@ function renderTable() {
   }
 
   if (!items.length) {
-    tableBody.innerHTML = '<tr><td colspan="4">No induction items yet.</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No checklist items yet. Add the first thing every new volunteer must do.', actions: [{ label: 'Add a checklist item', href: '#inductionForm' }] })}</td></tr>`;
     return;
   }
 

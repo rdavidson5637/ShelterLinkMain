@@ -259,10 +259,10 @@ test('manager home page leads with Today screen and keeps secondary overview col
 });
 
 test('navConfig labels manager home as Today and keeps /pages/admin/dashboard.html', async () => {
-  const { ADMIN_PRIMARY } = await import('../frontend/js/components/navConfig.js');
-  assert.equal(ADMIN_PRIMARY[0].id, 'dashboard');
-  assert.equal(ADMIN_PRIMARY[0].label, 'Today');
-  assert.equal(ADMIN_PRIMARY[0].href, '/pages/admin/dashboard.html');
+  const { ADMIN_NAV } = await import('../frontend/js/components/navConfig.js');
+  assert.equal(ADMIN_NAV[0].label, 'Today');
+  assert.equal(ADMIN_NAV[0].href, '/pages/admin/dashboard.html');
+  assert.equal(ADMIN_NAV[0].items[0].id, 'dashboard');
 });
 
 test('SL-NEXT-11 CSS keeps flat tokens with no gradients, glow, emojis, or accent-on-light text', () => {

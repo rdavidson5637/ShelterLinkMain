@@ -3,6 +3,7 @@ import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility
 import { formatShiftWhen, parseShiftDate, toIsoDateLocal } from '../utils/dateFormat.js';
 import { buildUrgentCoverPreview, formatNeedCount, formatQualificationRule } from '../utils/urgentCoverModel.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const messageEl = document.getElementById('urgentCoverMessage');
@@ -320,7 +321,7 @@ function renderActiveCards() {
 
   if (!cards.length) {
     activeCardsListEl.innerHTML =
-      '<p class="today-empty">No open urgent-cover cards. Filled shifts disappear automatically.</p>';
+      emptyStateHtml({ title: 'No open urgent-cover cards. Post one when a shift needs cover.', actions: [{ label: 'Post an urgent-cover card', href: '#urgentCoverForm' }] });
     return;
   }
 

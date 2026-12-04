@@ -28,9 +28,8 @@ test('accessibility statement page has a clear h1, skip target, and WCAG aim', (
 
 test('staff admin nav label is not a heading ahead of the page h1', () => {
   const src = read('frontend/js/components/adminNav.js');
-  assert.match(src, /sidebar-nav-label/);
-  assert.match(src, /createElement\('p'\)/);
-  assert.doesNotMatch(src, /createElement\('h3'\)/);
+  // SL-NEXT-18: the nav has no label at all now, only the four items.
+  assert.doesNotMatch(src, /createElement\('h[1-6]'\)/);
 });
 
 test('install prompt title is not a heading ahead of the page h1', () => {

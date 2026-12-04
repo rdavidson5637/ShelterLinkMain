@@ -3,6 +3,7 @@ import { requireAuth, checkAuth, logout, isStaffOrAdminRole } from '../auth.js';
 import { formatShiftWhen } from '../utils/dateFormat.js';
 import { createStatusBadge } from '../components/statusBadge.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const statusFilter = document.getElementById('statusFilter');
@@ -39,7 +40,7 @@ async function loadBookings() {
     }
     const rows = await res.json();
     if (!Array.isArray(rows) || !rows.length) {
-      tableBody.innerHTML = '<tr><td colspan="6">No group bookings</td></tr>';
+      tableBody.innerHTML = `<tr><td colspan="6">${emptyStateHtml({ title: 'No group bookings yet. Share the group booking page with schools and companies.', actions: [{ label: 'Open the group booking page', href: '/pages/group-booking.html' }] })}</td></tr>`;
       return;
     }
 

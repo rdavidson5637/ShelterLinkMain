@@ -224,8 +224,8 @@ test('animals list shows last walked and deep links from care gaps work', () => 
 });
 
 test('care gaps sits next to Animals in staff nav', async () => {
-  const { ADMIN_PRIMARY, filterNavForRole } = await import('../frontend/js/components/navConfig.js');
-  const ids = ADMIN_PRIMARY.map((i) => i.id);
+  const { ADMIN_NAV_ITEMS, filterNavForRole } = await import('../frontend/js/components/navConfig.js');
+  const ids = ADMIN_NAV_ITEMS.map((i) => i.id);
   assert.equal(ids.indexOf('care-gaps'), ids.indexOf('animals') + 1);
-  assert.ok(filterNavForRole(ADMIN_PRIMARY, 'staff').some((i) => i.id === 'care-gaps'));
+  assert.ok(filterNavForRole(ADMIN_NAV_ITEMS, 'staff').some((i) => i.id === 'care-gaps'));
 });

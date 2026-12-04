@@ -2,6 +2,7 @@ import { apiRequest } from '../config.js';
 import { requireAuth, logout, isStaffOrAdminRole } from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { showConfirm } from '../components/confirmDialog.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const messageEl = document.getElementById('message');
 const listEl = document.getElementById('announcementList');
@@ -24,7 +25,7 @@ function formatDate(value) {
 function renderItems(items) {
   if (!listEl) return;
   if (!items.length) {
-    listEl.innerHTML = '<p class="announcement-empty">No notices yet.</p>';
+    listEl.innerHTML = emptyStateHtml({ title: 'No notices yet. Post your first notice for volunteers.', actions: [{ label: 'Post a notice', href: '#announcementForm' }] });
     return;
   }
 

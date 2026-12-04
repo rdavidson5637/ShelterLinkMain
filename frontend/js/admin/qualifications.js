@@ -1,5 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole } from '../auth.js';
+import { emptyStateHtml } from '../utils/emptyStates.js';
 
 const form = document.getElementById('qualificationForm');
 const formTitle = document.getElementById('formTitle');
@@ -56,7 +57,7 @@ function startEdit(q) {
 function renderTable() {
   if (!tableBody) return;
   if (!qualifications.length) {
-    tableBody.innerHTML = '<tr><td colspan="4">No skills yet for this shelter.</td></tr>';
+    tableBody.innerHTML = `<tr><td colspan="4">${emptyStateHtml({ title: 'No skills yet. Add a skill, then mark which shifts need it.', actions: [{ label: 'Add a skill', href: '#qualificationForm' }] })}</td></tr>`;
     return;
   }
 

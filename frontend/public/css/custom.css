@@ -6894,3 +6894,123 @@ body.volunteer-home main {
     letter-spacing: 0;
   }
 }
+
+/* SL-NEXT-18: four-item staff navigation (Today, Shifts, Volunteers, Settings)
+   and empty states that name the next action. Ruled rows, one brand colour. */
+.nav-group {
+  padding: 0.25rem 0;
+}
+
+.nav-group + .nav-group {
+  border-top: 1px solid var(--border);
+}
+
+.nav-group-head {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.sidebar-nav .nav-group-link {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin-bottom: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.sidebar-nav .nav-group-link.is-current-group:not([aria-current]) {
+  border-left: 3px solid var(--green);
+  padding-left: calc(0.55rem - 3px);
+}
+
+.sidebar-nav .nav-group-toggle {
+  flex: 0 0 44px;
+  width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0;
+}
+
+.nav-group-toggle::after {
+  margin: 0;
+}
+
+.nav-group .nav-disclosure-panel {
+  padding: 0.15rem 0 0.35rem 0.75rem;
+}
+
+.empty-state .empty-state-title {
+  margin: 0 0 0.75rem;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.empty-state .empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0;
+}
+
+.empty-state .empty-state-actions > a,
+.empty-state .empty-state-actions > button,
+tbody td .empty-state .empty-state-actions > a[role='button'] {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  font-size: var(--text-sm);
+}
+
+.empty-state .empty-state-actions > .secondary,
+tbody td .empty-state .empty-state-actions > a[role='button'].secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.invite-panel {
+  margin: 0 0 1.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  max-width: var(--measure);
+}
+
+.invite-panel > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.invite-panel[open] {
+  padding-bottom: 1rem;
+}
+
+.invite-panel input[readonly] {
+  font-size: var(--text-md);
+}
+
+.invite-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.invite-panel-actions > a,
+.invite-panel-actions > button {
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+}
