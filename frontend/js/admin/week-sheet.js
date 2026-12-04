@@ -1,9 +1,17 @@
 import { apiRequest, API_URL } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { formatShiftWhen, toIsoDateLocal } from '../utils/dateFormat.js';
+import {
+  buildWeekRotaModel,
+  classifyShiftCover,
+  classifyDayCover,
+} from '../utils/rotaCoverModel.js';
 
 const weekStartInput = document.getElementById('weekStart');
 const loadButton = document.getElementById('loadButton');
+const prevWeekButton = document.getElementById('prevWeekButton');
+const thisWeekButton = document.getElementById('thisWeekButton');
+const nextWeekButton = document.getElementById('nextWeekButton');
 const printButton = document.getElementById('printButton');
 const icsDownload = document.getElementById('icsDownload');
 const contentEl = document.getElementById('weekSheetContent');
@@ -59,16 +67,33 @@ function formatDayHeading(dateIso) {
   });
 }
 
+function formatShortRangeDate(dateIso) {
+  if (!dateIso) return '';
+  const d = new Date(`${dateIso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return String(dateIso);
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
 function updateIcsLink(weekStart) {
   if (!icsDownload) return;
   icsDownload.href = `${API_URL}/admin/week-sheet.ics?week_start=${encodeURIComponent(weekStart)}`;
 }
 
+function syncWeekQuery(weekStart) {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('week_start', weekStart);
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
 function renderVolunteerRow(v) {
   return `<tr>
     <td>${escapeHtml(v.name)}</td>
-    <td>${escapeHtml(v.phone || '—')}</td>
-    <td>${escapeHtml(v.check_in_status || '—')}</td>
+    <td>${escapeHtml(v.phone || '\u2014')}</td>
+    <td>${escapeHtml(v.check_in_status || '\u2014')}</td>
   </tr>`;
 }
 
@@ -77,10 +102,10 @@ function renderAnimal(a) {
     ? `<img class="animal-thumb" src="/api/animals/${Number(a.id)}/photo" alt="" aria-hidden="true" width="40" height="40" />`
     : '';
   const handling = a.handling_notes
-    ? ` — <span class="handling-warn">${escapeHtml(a.handling_notes)}</span>`
+    ? ` \u00b7 <span class="handling-warn">${escapeHtml(a.handling_notes)}</span>`
     : '';
   return `<li>${photo}<span><strong>${escapeHtml(a.name)}</strong> (${escapeHtml(a.species)})${
-    a.kennel_ref ? ` · ${escapeHtml(a.kennel_ref)}` : ''
+    a.kennel_ref ? ` \u00b7 ${escapeHtml(a.kennel_ref)}` : ''
   }${handling}</span></li>`;
 }
 
@@ -94,48 +119,67 @@ function isShortStaffedShift(opp) {
   return filled < max;
 }
 
+function renderCoverPill(cover) {
+  return `<span class="rota-cover-pill is-cover-${escapeHtml(cover.tone)}" data-cover-state="${escapeHtml(cover.state)}" data-cover-tone="${escapeHtml(cover.tone)}">
+    <span class="rota-cover-pill-state">${escapeHtml(cover.label)}</span>
+    <span class="rota-cover-pill-needed">${escapeHtml(cover.neededText)}</span>
+    <span class="rota-cover-pill-count">${escapeHtml(cover.countText)}</span>
+  </span>`;
+}
+
 function renderShift(opp) {
   const animals = (opp.animals || []).map(renderAnimal).join('');
   const volunteers = opp.volunteers || [];
   const tableBody = volunteers.length
     ? volunteers.map(renderVolunteerRow).join('')
     : '<tr><td colspan="3">No accepted volunteers yet.</td></tr>';
-  const urgent = opp.is_urgent ? ' <strong>(URGENT)</strong>' : '';
+  const cover = classifyShiftCover(opp);
   const shortStaffed = isShortStaffedShift(opp);
+  const shiftId = Number(opp.opportunity_id || opp.id);
   const usualPanel = shortStaffed
     ? `<div
          class="usual-availability-panel no-print"
-         data-opportunity-id="${Number(opp.opportunity_id)}"
+         data-opportunity-id="${shiftId}"
          aria-live="polite"
        >
-         <p class="usual-availability-loading">Looking up usual availability…</p>
+         <p class="usual-availability-loading">Looking up usual availability\u2026</p>
        </div>`
     : '';
 
   return `
-    <article class="week-sheet-shift">
-      <h3>${escapeHtml(opp.title || 'Shift')}${urgent}</h3>
+    <article
+      class="week-sheet-shift is-cover-${escapeHtml(cover.tone)}"
+      id="shift-${shiftId}"
+      data-cover-state="${escapeHtml(cover.state)}"
+      data-cover-tone="${escapeHtml(cover.tone)}"
+    >
+      <div class="week-sheet-shift-head">
+        <h3>${escapeHtml(opp.title || 'Shift')}</h3>
+        ${renderCoverPill(cover)}
+      </div>
       <p class="week-sheet-meta">
         ${escapeHtml(formatShiftWhen(opp.start_date, opp.end_date))}
-        · ${escapeHtml(opp.location || 'Location TBA')}
-        · Code: <code>${escapeHtml(opp.check_in_code || '—')}</code>
-        · Waitlist: ${Number(opp.waitlist_count) || 0}
-        · Spots: ${volunteers.length}${
+        \u00b7 ${escapeHtml(opp.location || 'Location TBA')}
+        \u00b7 Code: <code>${escapeHtml(opp.check_in_code || '\u2014')}</code>
+        \u00b7 Waitlist: ${Number(opp.waitlist_count) || 0}
+        \u00b7 Spots: ${volunteers.length}${
           opp.max_volunteers != null ? ` / ${opp.max_volunteers}` : ''
         }
       </p>
       ${animals ? `<ul class="week-sheet-animals">${animals}</ul>` : ''}
-      <table>
-        <caption>Accepted volunteers</caption>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Phone</th>
-            <th scope="col">Check-in</th>
-          </tr>
-        </thead>
-        <tbody>${tableBody}</tbody>
-      </table>
+      <div class="table-wrapper">
+        <table>
+          <caption>Accepted volunteers</caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Phone</th>
+              <th scope="col">Check-in</th>
+            </tr>
+          </thead>
+          <tbody>${tableBody}</tbody>
+        </table>
+      </div>
       ${usualPanel}
     </article>
   `;
@@ -228,7 +272,7 @@ async function emailUsualAvailability(opportunityId, userId, button) {
   const original = button?.textContent || 'Email about this shift';
   if (button) {
     button.disabled = true;
-    button.textContent = 'Sending…';
+    button.textContent = 'Sending\u2026';
   }
   try {
     const res = await apiRequest(`/opportunities/${opportunityId}/usual-availability/email`, {
@@ -259,87 +303,178 @@ async function emailUsualAvailability(opportunityId, userId, button) {
 function coverageLabel(row) {
   if (!row || row.level === 'none') return 'No shifts';
   if (row.capped_shifts === 0) {
-    return `${row.filled} booked · no capacity set`;
+    return `${row.filled} booked \u00b7 no capacity set`;
   }
-  return `${row.filled} filled · ${row.open} open of ${row.capacity}`;
+  return `${row.open} needed \u00b7 ${row.filled}/${row.capacity} filled`;
 }
 
-function weekdayShort(dateIso) {
-  const d = new Date(`${dateIso}T12:00:00`);
-  return d.toLocaleDateString('en-GB', { weekday: 'short' });
+function renderRotaCell(cell) {
+  const c = cell.cover;
+  const neededAttr = c.needed != null ? String(c.needed) : '';
+  return `<a
+    class="rota-cell is-cover-${escapeHtml(c.tone)} is-state-${escapeHtml(c.state)}"
+    href="#${escapeHtml(cell.anchorId)}"
+    data-opportunity-id="${escapeHtml(cell.id)}"
+    data-cover-state="${escapeHtml(c.state)}"
+    data-cover-tone="${escapeHtml(c.tone)}"
+    data-needed="${escapeHtml(neededAttr)}"
+    aria-label="${escapeHtml(cell.ariaLabel)}"
+  >
+    <span class="rota-cell-top">
+      <span class="rota-cell-state">${escapeHtml(c.label)}</span>
+      <span class="rota-cell-count">${escapeHtml(c.countText)}</span>
+    </span>
+    <span class="rota-cell-needed">${escapeHtml(c.neededText)}</span>
+    <span class="rota-cell-time">${escapeHtml(cell.timeLabel)}</span>
+    <span class="rota-cell-type">${escapeHtml(cell.shiftType)}</span>
+  </a>`;
 }
 
-function renderCoverageDayCell(day) {
-  const level = day.level || 'none';
-  return `<th scope="col" class="coverage-heat-cell is-${escapeHtml(level)}">
-    <span class="coverage-heat-day">${escapeHtml(weekdayShort(day.date))}</span>
-    <span class="coverage-heat-level">${escapeHtml(day.level_label || 'Coverage')}</span>
-    <span class="coverage-heat-counts">${escapeHtml(coverageLabel(day))}</span>
+function renderRotaDayColumn(day) {
+  const c = day.cover;
+  const cellsHtml = day.cells.length
+    ? day.cells.map(renderRotaCell).join('')
+    : '<p class="rota-day-empty">No shifts</p>';
+
+  return `<div
+    class="rota-day-col is-cover-${escapeHtml(c.tone)}${day.isToday ? ' is-today' : ''}"
+    data-date="${escapeHtml(day.date)}"
+    data-cover-state="${escapeHtml(c.state)}"
+    data-cover-tone="${escapeHtml(c.tone)}"
+  >
+    <div class="rota-day-head">
+      <a class="rota-day-link" href="#${escapeHtml(day.anchorId)}">
+        <span class="rota-day-weekday">${escapeHtml(day.weekdayLabel)}${
+          day.isToday ? ' \u00b7 Today' : ''
+        }</span>
+        <span class="rota-day-date">${escapeHtml(day.dateLabel)}</span>
+      </a>
+      <div class="rota-day-cover">
+        <span class="rota-day-state">${escapeHtml(c.label)}</span>
+        ${
+          c.state !== 'none'
+            ? `<span class="rota-day-needed">${escapeHtml(c.neededText)}</span>`
+            : ''
+        }
+      </div>
+    </div>
+    <div class="rota-day-cells">${cellsHtml}</div>
+  </div>`;
+}
+
+function renderCoverageDayCell(dayModel) {
+  const legacy = dayModel.legacyCoverage || { level: 'none' };
+  const level = legacy.level || 'none';
+  const cover = dayModel.cover || classifyDayCover(null, legacy);
+  const countLine =
+    cover.shiftCount > 0
+      ? `${cover.neededText} \u00b7 ${cover.countText}`
+      : 'No shifts';
+  return `<th scope="col" class="coverage-heat-cell is-${escapeHtml(level)} is-cover-${escapeHtml(cover.tone)}" data-cover-state="${escapeHtml(cover.state)}" data-cover-tone="${escapeHtml(cover.tone)}">
+    <span class="coverage-heat-day">${escapeHtml(dayModel.weekdayLabel)} ${escapeHtml(dayModel.dateLabel)}</span>
+    <span class="coverage-heat-level">${escapeHtml(cover.label)}</span>
+    <span class="coverage-heat-counts">${escapeHtml(countLine)}</span>
   </th>`;
 }
 
 function renderCoverageRoleRow(role) {
-  return `<tr class="coverage-role-row is-${escapeHtml(role.level || 'none')}">
+  const cover = classifyDayCover(null, role);
+  const places =
+    role.capped_shifts === 0
+      ? `${role.filled} booked`
+      : `${role.open} needed (${role.filled}/${role.capacity})`;
+  return `<tr class="coverage-role-row is-${escapeHtml(role.level || 'none')} is-cover-${escapeHtml(cover.tone)}">
     <th scope="row">${escapeHtml(role.title)}</th>
-    <td>${escapeHtml(role.level_label || '')}</td>
-    <td>${escapeHtml(coverageLabel(role))}</td>
+    <td><span class="rota-inline-state is-cover-${escapeHtml(cover.tone)}">${escapeHtml(cover.label)}</span></td>
+    <td>${escapeHtml(places)}</td>
     <td>${Number(role.shift_count) || 0}</td>
   </tr>`;
 }
 
-function renderCoverage(coverage) {
-  if (!coverage) return '';
-  const days = coverage.days || [];
-  const roles = coverage.roles || [];
-  const week = coverage.week || {};
+function renderCoverage(coverage, rota) {
+  if (!coverage && !rota) return '';
+  const roles = coverage?.roles || [];
   const roleBody = roles.length
     ? roles.map(renderCoverageRoleRow).join('')
     : '<tr><td colspan="4">No shifts this week.</td></tr>';
+  const range =
+    rota?.weekStart && rota?.weekEnd
+      ? `${formatShortRangeDate(rota.weekStart)} \u2013 ${formatShortRangeDate(rota.weekEnd)}`
+      : 'This week';
+  const summaryLine = rota?.summary?.headline || coverageLabel(coverage?.week);
+
   return `
-    <section class="coverage-heat no-print" aria-labelledby="coverageHeatHeading">
-      <header class="coverage-heat-header">
-        <h2 id="coverageHeatHeading">Coverage this week</h2>
-        <p>
-          Open places against filled bookings from the rota.
-          ${escapeHtml(week.level_label || '')}: ${escapeHtml(coverageLabel(week))}.
-        </p>
+    <section class="coverage-heat rota-week no-print" aria-labelledby="coverageHeatHeading">
+      <header class="coverage-heat-header rota-week-header">
+        <div>
+          <h2 id="coverageHeatHeading">Week rota (${escapeHtml(range)})</h2>
+          <p class="rota-week-summary" id="rotaWeekSummary">${escapeHtml(summaryLine)}</p>
+        </div>
+        <ul class="rota-legend" aria-label="Cover state key">
+          <li class="rota-legend-item is-cover-green">
+            <span class="rota-legend-swatch" aria-hidden="true"></span>
+            <span><strong>Covered</strong> (0 needed)</span>
+          </li>
+          <li class="rota-legend-item is-cover-amber">
+            <span class="rota-legend-swatch" aria-hidden="true"></span>
+            <span><strong>Short</strong> (places needed)</span>
+          </li>
+          <li class="rota-legend-item is-cover-red">
+            <span class="rota-legend-swatch" aria-hidden="true"></span>
+            <span><strong>Uncovered or urgent</strong></span>
+          </li>
+        </ul>
       </header>
-      <table class="coverage-heat-table">
-        <caption class="visually-hidden">Fill level for each day of the week</caption>
-        <thead>
-          <tr>${days.map(renderCoverageDayCell).join('')}</tr>
-        </thead>
-      </table>
-      <h3 class="coverage-roles-heading">By shift title</h3>
-      <p class="coverage-roles-lede">Shift titles are the roles on the rota. Sorted with the most open places first.</p>
-      <table class="coverage-roles-table">
-        <caption class="visually-hidden">Open slots by shift title</caption>
-        <thead>
-          <tr>
-            <th scope="col">Shift</th>
-            <th scope="col">Status</th>
-            <th scope="col">Places</th>
-            <th scope="col">Shifts</th>
-          </tr>
-        </thead>
-        <tbody>${roleBody}</tbody>
-      </table>
+      <div class="rota-grid" id="rotaWeekGrid" role="region" aria-label="Weekly rota cells by cover state">
+        ${(rota?.days || []).map(renderRotaDayColumn).join('')}
+      </div>
+      <details class="rota-breakdown">
+        <summary class="rota-breakdown-summary">Daily cover totals and breakdown by shift title</summary>
+        <div class="rota-breakdown-body">
+          <table class="coverage-heat-table">
+            <caption class="visually-hidden">Cover state and open places for each day of the week</caption>
+            <thead>
+              <tr>${(rota?.days || []).map(renderCoverageDayCell).join('')}</tr>
+            </thead>
+          </table>
+          <h3 class="coverage-roles-heading">By shift title</h3>
+          <p class="coverage-roles-lede">Shift titles are the roles on the rota. Sorted with the most people needed first.</p>
+          <div class="table-wrapper">
+            <table class="coverage-roles-table">
+              <caption class="visually-hidden">Open places by shift title</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Shift</th>
+                  <th scope="col">Cover state</th>
+                  <th scope="col">People needed</th>
+                  <th scope="col">Shifts</th>
+                </tr>
+              </thead>
+              <tbody>${roleBody}</tbody>
+            </table>
+          </div>
+        </div>
+      </details>
     </section>
   `;
 }
 
-function renderDay(day, dayCoverage) {
+function renderDay(day, dayModel) {
   const shifts = day.opportunities || [];
   const body = shifts.length
     ? shifts.map(renderShift).join('')
-    : '<p>No shifts this day.</p>';
-  const coverNote = dayCoverage
-    ? `<p class="week-sheet-day-coverage">${escapeHtml(dayCoverage.level_label)} — ${escapeHtml(
-        coverageLabel(dayCoverage)
-      )}</p>`
-    : '';
+    : '<p class="week-sheet-empty-day">No shifts this day.</p>';
+  const cover = dayModel?.cover || classifyDayCover(day);
+  const coverNote =
+    cover.shiftCount > 0
+      ? `<p class="week-sheet-day-coverage">
+          <span class="rota-inline-state is-cover-${escapeHtml(cover.tone)}">${escapeHtml(cover.label)}</span>
+          <span>${escapeHtml(cover.neededText)} \u00b7 ${escapeHtml(cover.countText)} filled</span>
+          <a class="no-print" href="${escapeHtml(dayModel?.daySheetHref || `/pages/admin/day-sheet.html?date=${encodeURIComponent(day.date)}`)}">Open day sheet</a>
+        </p>`
+      : '';
   return `
-    <section class="week-sheet-day">
+    <section class="week-sheet-day" id="day-${escapeHtml(day.date)}">
       <h2>${escapeHtml(formatDayHeading(day.date))}</h2>
       ${coverNote}
       ${body}
@@ -352,8 +487,9 @@ async function loadSheet() {
   weekStart = mondayOf(weekStart);
   if (weekStartInput) weekStartInput.value = weekStart;
   updateIcsLink(weekStart);
+  syncWeekQuery(weekStart);
   setMessage();
-  if (contentEl) contentEl.innerHTML = '<p>Loading…</p>';
+  if (contentEl) contentEl.innerHTML = '<p>Loading\u2026</p>';
   try {
     const res = await apiRequest(
       `/admin/week-sheet?week_start=${encodeURIComponent(weekStart)}`
@@ -365,17 +501,12 @@ async function loadSheet() {
       return;
     }
     const sheet = await res.json();
-    const total = sheet.opportunities?.length || 0;
-    const coverageByDate = new Map(
-      (sheet.coverage?.days || []).map((d) => [d.date, d])
-    );
+    const rota = buildWeekRotaModel(sheet, { todayIso: toIsoDateLocal() });
+    const dayModelByDate = new Map(rota.days.map((d) => [d.date, d]));
     contentEl.innerHTML = `
-      <h2 class="no-print">Week of ${escapeHtml(sheet.week_start)} – ${escapeHtml(
-        sheet.week_end
-      )} (${total} shift${total === 1 ? '' : 's'})</h2>
-      ${renderCoverage(sheet.coverage)}
+      ${renderCoverage(sheet.coverage, rota)}
       ${(sheet.days || [])
-        .map((day) => renderDay(day, coverageByDate.get(day.date)))
+        .map((day) => renderDay(day, dayModelByDate.get(day.date)))
         .join('')}
     `;
     await loadUsualAvailabilityPanels();
@@ -420,7 +551,7 @@ function plural(n, word) {
 function renderCopyRow(row) {
   const animals = row.animals.length
     ? row.animals.map((a) => escapeHtml(a.name)).join(', ')
-    : '—';
+    : '\u2014';
   const needs = row.qualifications.map((q) => escapeHtml(q.name));
   if (row.required_background_check_type) {
     needs.push(`Check: ${escapeHtml(row.required_background_check_type)}`);
@@ -436,9 +567,9 @@ function renderCopyRow(row) {
     <td>${escapeHtml(row.title || 'Shift')}${
       row.location ? `<span class="reason">${escapeHtml(row.location)}</span>` : ''
     }</td>
-    <td>${row.max_volunteers != null ? Number(row.max_volunteers) : '—'}</td>
+    <td>${row.max_volunteers != null ? Number(row.max_volunteers) : '\u2014'}</td>
     <td>${animals}</td>
-    <td>${needs.length ? needs.join(', ') : '—'}</td>
+    <td>${needs.length ? needs.join(', ') : '\u2014'}</td>
     <td>${result}</td>
   </tr>`;
 }
@@ -460,20 +591,22 @@ function renderCopyPreview(plan) {
     : '';
   copyPreviewEl.innerHTML = `
     <p class="week-copy-summary">${summary}</p>
-    <table class="week-copy-table">
-      <caption>Copy from ${escapeHtml(plan.source_week)} to ${escapeHtml(plan.target_week)}</caption>
-      <thead>
-        <tr>
-          <th scope="col">New time</th>
-          <th scope="col">Shift</th>
-          <th scope="col">Spots</th>
-          <th scope="col">Animals</th>
-          <th scope="col">Requires</th>
-          <th scope="col">Result</th>
-        </tr>
-      </thead>
-      <tbody>${plan.rows.map(renderCopyRow).join('')}</tbody>
-    </table>
+    <div class="table-wrapper">
+      <table class="week-copy-table">
+        <caption>Copy from ${escapeHtml(plan.source_week)} to ${escapeHtml(plan.target_week)}</caption>
+        <thead>
+          <tr>
+            <th scope="col">New time</th>
+            <th scope="col">Shift</th>
+            <th scope="col">Spots</th>
+            <th scope="col">Animals</th>
+            <th scope="col">Requires</th>
+            <th scope="col">Result</th>
+          </tr>
+        </thead>
+        <tbody>${plan.rows.map(renderCopyRow).join('')}</tbody>
+      </table>
+    </div>
     <div class="week-copy-actions">
       ${confirm}
       <button type="button" id="copyCancelButton" class="secondary">Cancel</button>
@@ -495,7 +628,7 @@ async function previewCopy() {
     setCopyMessage('error', 'Pick both weeks.');
     return;
   }
-  if (copyPreviewEl) copyPreviewEl.innerHTML = '<p>Loading preview…</p>';
+  if (copyPreviewEl) copyPreviewEl.innerHTML = '<p>Loading preview\u2026</p>';
   try {
     const res = await apiRequest(
       `/admin/week-sheet/copy-preview?source_week=${encodeURIComponent(
@@ -573,6 +706,20 @@ async function init() {
   if (weekStartInput) weekStartInput.value = initialWeek;
   updateIcsLink(weekStartInput?.value || initialWeek);
   loadButton?.addEventListener('click', () => loadSheet().catch(() => {}));
+  prevWeekButton?.addEventListener('click', () => {
+    const base = weekStartInput?.value ? mondayOf(weekStartInput.value) : todayMonday();
+    if (weekStartInput) weekStartInput.value = addDaysIso(base, -7);
+    loadSheet().catch(() => {});
+  });
+  thisWeekButton?.addEventListener('click', () => {
+    if (weekStartInput) weekStartInput.value = todayMonday();
+    loadSheet().catch(() => {});
+  });
+  nextWeekButton?.addEventListener('click', () => {
+    const base = weekStartInput?.value ? mondayOf(weekStartInput.value) : todayMonday();
+    if (weekStartInput) weekStartInput.value = addDaysIso(base, 7);
+    loadSheet().catch(() => {});
+  });
   printButton?.addEventListener('click', () => window.print());
   weekStartInput?.addEventListener('change', () => {
     if (!weekStartInput.value) return;
