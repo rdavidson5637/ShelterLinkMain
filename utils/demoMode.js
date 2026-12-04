@@ -18,10 +18,13 @@ const DEFAULT_DEMO_MANAGER_EMAIL = 'demo.manager@example.com';
 const DEFAULT_DEMO_VOLUNTEER_EMAIL = 'demo.volunteer@example.com';
 
 const DEMO_PHOTO_PLACEHOLDER = {
-  heading: 'Demo photo placeholder',
+  heading: 'Partner shelter photo coming ahead of launch',
   body:
-    'A real sanctuary photograph with written permission and credit will replace this box once a partner shelter confirms photo permission before launch (planned Q1 2027). No stock photo is used.',
-  ariaLabel: 'Demo shelter photograph placeholder: real sanctuary photo awaiting written permission',
+    'A credited photograph from our first partner sanctuary will appear here once written permission is confirmed (planned Q1 2027). Crosskennan Demo Shelter uses fictional data only and no stock photos.',
+  ariaLabel: 'Shelter photography status: partner sanctuary photo awaiting written permission',
+  who: 'First partner animal sanctuary',
+  when: 'Before launch (planned Q1 2027), once written permission is confirmed',
+  permissionStatus: 'pending_written_permission',
 };
 
 const FICTIONAL_EMAIL_SQL =

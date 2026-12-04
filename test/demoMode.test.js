@@ -314,7 +314,8 @@ test('demo UI markup, photo placeholder, and login buttons follow DESIGN-BRIEF (
   assert.match(loginJs, /\/auth\/demo-login/);
   assert.match(loginJs, /data-demo-login-role/);
   assert.match(brandJs, /demoModeBanner/);
-  assert.match(brandJs, /hero-media-placeholder/);
+  assert.match(brandJs, /hero-photo-note/);
+  assert.match(brandJs, /tryInFive/);
   assert.match(css, /\.demo-banner\b/);
   assert.match(css, /\.demo-login-button\b/);
   assert.equal(demoLoginOptions({ DEMO_MODE: 'true', APP_URL: 'http://localhost:3000' }).length, 2);
