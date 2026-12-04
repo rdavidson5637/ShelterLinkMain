@@ -8,6 +8,12 @@ import { sortVolunteers, reliabilitySectionHtml } from './reliability.js';
 import { canRecordPaperConsent, paperConsentFormHtml, bindPaperConsentForm } from './guardian-consent-paper.js';
 import { volunteersEmptyStateHtml } from '../utils/emptyStates.js';
 import { loadBrand } from '../brand.js';
+import {
+  checkTypeLabel as vettingCheckTypeLabel,
+  currentVettingScheme,
+  loadVettingScheme,
+  schemeName,
+} from '../utils/vettingScheme.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const searchInput = document.getElementById('searchInput');
@@ -333,14 +339,9 @@ function renderTable() {
   });
 }
 
+// Scheme name follows the shelter's location: AccessNI, DBS, or both (SL-NEXT-20).
 function checkTypeLabel(value) {
-  const labels = {
-    accessni_basic: 'AccessNI Basic',
-    accessni_standard: 'AccessNI Standard',
-    accessni_enhanced: 'AccessNI Enhanced',
-    other: 'Other check',
-  };
-  return labels[value] || 'Background check';
+  return vettingCheckTypeLabel(value, currentVettingScheme());
 }
 
 function formatEmergencyContact(row = {}) {
@@ -1082,15 +1083,15 @@ async function viewProfile(userId) {
           ${docsHtml}
         </div>
         <div style="border-top: 1px solid #ddd; padding-top: 0.75rem;">
-          <strong>AccessNI / background checks</strong>
+          <strong>${escapeHtml(schemeName(currentVettingScheme()))} / background checks</strong>
           <div id="vettingChecksList"><p>Loading…</p></div>
           <form id="backgroundCheckForm" style="display:grid; gap:0.5rem; margin-top:0.5rem;">
             <label>
               Check type
               <select id="bgCheckType" required>
-                <option value="accessni_basic">AccessNI Basic</option>
-                <option value="accessni_standard">AccessNI Standard</option>
-                <option value="accessni_enhanced">AccessNI Enhanced</option>
+                <option value="accessni_basic">${escapeHtml(checkTypeLabel('accessni_basic'))}</option>
+                <option value="accessni_standard">${escapeHtml(checkTypeLabel('accessni_standard'))}</option>
+                <option value="accessni_enhanced">${escapeHtml(checkTypeLabel('accessni_enhanced'))}</option>
                 <option value="other">Other</option>
               </select>
             </label>
@@ -1849,6 +1850,7 @@ async function init() {
   await requireAuth();
   currentUser = await enforceAdmin();
   if (!currentUser) return;
+  await loadVettingScheme();
   attachEventListeners();
   fillSignupLink();
   await loadQualificationsCatalog();

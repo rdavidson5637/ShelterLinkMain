@@ -4,6 +4,7 @@ const Vetting = require('../models/Vetting');
 const { sendEmail } = require('../utils/emailService');
 const { recordJobRun } = require('../utils/jobLog');
 const { isEmailConfigured } = require('../utils/emailConfig');
+const VettingScheme = require('../utils/vettingScheme');
 
 const JOB_NAME = 'backgroundCheckExpiry';
 
@@ -54,6 +55,9 @@ async function runBackgroundCheckExpiry(now = new Date()) {
   }
 
   const staffEmail = process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
+  // Runs inside one shelter's context: name its vetting scheme (SL-NEXT-20).
+  const schemeKey = await VettingScheme.currentSchemeKey();
+  const checkName = (type) => VettingScheme.checkTypeLabel(type, schemeKey);
   function personLine(row) {
     const name = `${row.first_name || ''} ${row.last_name || ''}`.trim() || `User ${row.user_id}`;
     return escapeHtml(name);
@@ -61,14 +65,14 @@ async function runBackgroundCheckExpiry(now = new Date()) {
 
   const warningHtml = warnings
     .map((w) => {
-      const safeType = escapeHtml(w.check_type);
+      const safeType = escapeHtml(checkName(w.check_type));
       const safeDate = escapeHtml(String(w.expires_on).slice(0, 10));
       return `<li><strong>${personLine(w)}</strong> - ${safeType} expires ${safeDate}</li>`;
     })
     .join('');
   const gapHtml = rosterGaps
     .map((row) => {
-      const safeType = escapeHtml(String(row.check_type || '').replace(/_/g, ' '));
+      const safeType = escapeHtml(checkName(row.check_type));
       const safeTitle = escapeHtml(row.title || 'Shift');
       const safeDate = escapeHtml(String(row.start_date || '').slice(0, 10));
       return `<li><strong>${personLine(row)}</strong> - ${safeTitle} on ${safeDate} needs a clear ${safeType} check</li>`;
@@ -91,7 +95,7 @@ async function runBackgroundCheckExpiry(now = new Date()) {
       );
     }
     const subject = warnings.length
-      ? `AccessNI checks expiring within ${Vetting.STAFF_WARN_DAYS} days - ShelterLink`
+      ? `${VettingScheme.schemeName(schemeKey)} checks expiring within ${Vetting.STAFF_WARN_DAYS} days - ShelterLink`
       : 'Accepted shifts need a background check - ShelterLink';
     try {
       await sendEmail(

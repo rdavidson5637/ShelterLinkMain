@@ -8,6 +8,7 @@
 
 const { pool } = require('../config/database');
 const { currentShelterId } = require('../utils/shelterContext');
+const VettingScheme = require('../utils/vettingScheme');
 
 const DEFAULT_DAYS = 30;
 const MAX_DAYS = 90;
@@ -45,8 +46,11 @@ function volunteerName(row) {
   );
 }
 
-function checkLabel(checkType) {
-  return CHECK_TYPE_LABELS[checkType] || String(checkType || 'Background check').replace(/_/g, ' ');
+// Scheme name follows the shelter's location (SL-NEXT-20): AccessNI for CCNI,
+// DBS for CCEW, both names otherwise. CHECK_TYPE_LABELS is the NI wording.
+function checkLabel(checkType, schemeKey = 'accessni') {
+  if (CHECK_TYPE_LABELS[checkType]) return VettingScheme.checkTypeLabel(checkType, schemeKey);
+  return String(checkType || 'Background check').replace(/_/g, ' ');
 }
 
 function addDaysIso(isoDate, days) {
@@ -158,9 +162,10 @@ async function listExpiring({ days = DEFAULT_DAYS, now = new Date() } = {}) {
     [today, until]
   );
 
+  const schemeKey = await VettingScheme.currentSchemeKey();
   const items = [
     ...(Array.isArray(checks) ? checks : []).map((row) =>
-      mapItem('background_check', row, checkLabel(row.check_type), row.expires_on)
+      mapItem('background_check', row, checkLabel(row.check_type, schemeKey), row.expires_on)
     ),
     ...(Array.isArray(documents) ? documents : []).map((row) =>
       mapItem(
@@ -241,7 +246,7 @@ async function findForReminder(kind, id) {
       email: row.email,
       volunteer_name: volunteerName(row),
       first_name: row.first_name || row.name || 'there',
-      label: checkLabel(row.check_type),
+      label: checkLabel(row.check_type, await VettingScheme.currentSchemeKey()),
       expires_on: row.expires_on ? String(row.expires_on).slice(0, 10) : null,
       last_staff_reminder_sent_at: row.last_staff_reminder_sent_at || null,
     };

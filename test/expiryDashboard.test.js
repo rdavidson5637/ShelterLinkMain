@@ -183,7 +183,8 @@ test('listExpiring merges checks, documents and qualifications within the window
   assert.equal(result.items[0].kind, 'document');
   assert.equal(result.items[0].label, 'Volunteer waiver scan');
   assert.equal(result.items[1].kind, 'background_check');
-  assert.equal(result.items[1].label, 'AccessNI Basic');
+  // No charity regulator in the mock: both scheme names (SL-NEXT-20).
+  assert.equal(result.items[1].label, 'AccessNI / DBS Basic');
   assert.equal(result.items[2].kind, 'qualification');
   assert.equal(result.items[2].label, 'Dog walking');
   assert.ok(result.items.every((item) => !Object.prototype.hasOwnProperty.call(item, 'email')));
