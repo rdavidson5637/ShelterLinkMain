@@ -57,6 +57,7 @@ export const ADMIN_NAV = [
       { id: 'training', label: 'Training modules', href: '/pages/admin/training.html', adminOnly: true },
       { id: 'resources', label: 'Resources', href: '/pages/admin/resources.html' },
       { id: 'feedback', label: 'Feedback', href: '/pages/admin/feedback.html' },
+      { id: 'volunteer-checkins', label: 'Volunteer check-ins', href: '/pages/admin/volunteer-checkins.html' },
       { id: 'impact-report', label: 'Impact report', href: '/pages/admin/impact-report.html' },
     ],
   },

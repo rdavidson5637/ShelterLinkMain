@@ -54,7 +54,7 @@ test('filterNavForRole hides admin-only destinations from staff', async () => {
   for (const hidden of ['training', 'custom-fields', 'waivers', 'branding', 'email-previews', 'reports', 'audit', 'privacy', 'team']) {
     assert.ok(!staffIds.includes(hidden), `${hidden} hidden from staff`);
   }
-  for (const shown of ['qualifications', 'staff-help', 'security', 'wishlist', 'hours-report']) {
+  for (const shown of ['qualifications', 'staff-help', 'security', 'wishlist', 'hours-report', 'volunteer-checkins']) {
     assert.ok(staffIds.includes(shown), `${shown} visible to staff`);
   }
   const groupHomesAreVisible = navGroupsForRole('staff').every((group) =>

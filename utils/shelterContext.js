@@ -62,6 +62,7 @@ const TENANT_TABLES = [
   'user_documents',
   'users',
   'volunteer_buddies',
+  'volunteer_feedback_checkins',
   'volunteer_hours',
   'volunteer_milestone_emails',
   'volunteer_shift_notes',

@@ -7014,3 +7014,105 @@ tbody td .empty-state .empty-state-actions > a[role='button'].secondary {
   margin: 0;
   min-height: 44px;
 }
+
+
+/* SL-DAY-28: volunteer feedback check-ins — plain form and ruled list */
+.checkin-prompt {
+  max-width: 40rem;
+  margin: 0 0 var(--section-gap);
+  padding: 0 0 1rem 1rem;
+  border-left: 3px solid var(--green);
+}
+
+.checkin-prompt h2 {
+  margin: 0 0 0.35rem;
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+.checkin-lede,
+.checkin-note,
+.checkin-names-note,
+.checkin-meta {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.checkin-how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+}
+
+.checkin-how label {
+  margin: 0;
+}
+
+.checkin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.checkin-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.checkin-list-header h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.checkin-names-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.checkin-ruled-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 48rem;
+}
+
+.checkin-ruled-list > li {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.checkin-ruled-list > li:last-child {
+  border-bottom: 0;
+}
+
+.checkin-meta {
+  margin: 0 0 0.35rem;
+}
+
+.checkin-answers {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.checkin-answers dt {
+  font-weight: 600;
+}
+
+.checkin-answers dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 36rem) {
+  .checkin-answers {
+    grid-template-columns: 1fr;
+  }
+}
