@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="manifest" href="/public/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/public/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/public/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="ShelterLink" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Training gates - ShelterLink</title>
+    <link rel="stylesheet" href="/public/css/vendor/pico-2.1.1.min.css" integrity="sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU" />
+    <link rel="stylesheet" href="/public/css/custom.css" />
+    <link rel="stylesheet" href="/public/css/training-gates.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <nav class="site-nav container" aria-label="Account">
+        <a class="site-brand" href="/pages/admin/dashboard.html">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <strong>ShelterLink</strong>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="admin-nav" aria-label="Toggle navigation">Menu</button>
+        <button id="logoutButton" class="secondary">Logout</button>
+      </nav>
+    </header>
+
+    <main id="main" class="container dashboard-layout">
+      <aside id="admin-nav" class="sidebar-nav"></aside>
+      <div class="dashboard-main">
+        <section>
+          <h1 id="pageTitle">Training gates</h1>
+          <p id="pageIntro">
+            Approved volunteers who cannot book an upcoming shift because a gate is not cleared:
+            induction, shadow shift, dog handling, a background check, or another skill the shift needs.
+            Booking already refuses them; this page shows who and why. Clear a gate where you always have:
+            <a href="/pages/admin/qualifications.html">Skills</a>,
+            <a href="/pages/admin/induction.html">Induction checklist</a> or the volunteer's checks.
+          </p>
+          <div id="message" role="status" aria-live="polite"></div>
+        </section>
+
+        <section id="windowSection">
+          <form id="windowForm" class="gates-window">
+            <label>
+              Days ahead
+              <input type="number" id="windowDays" min="1" max="90" value="28" inputmode="numeric" />
+            </label>
+            <button type="submit">Show</button>
+          </form>
+        </section>
+
+        <section id="rosterSection" aria-labelledby="rosterHeading">
+          <h2 id="rosterHeading">Blocked from shifts</h2>
+          <p id="rosterSummary" class="gates-counts"></p>
+          <ul id="blockedList" class="blocked-list">
+            <li>Loading…</li>
+          </ul>
+        </section>
+
+        <section id="volunteerSection" aria-labelledby="volunteerHeading" hidden>
+          <p><a href="/pages/admin/training-gates.html">Back to everyone</a></p>
+          <h2 id="volunteerHeading">Gates</h2>
+          <div id="gatesSummary"></div>
+          <ol id="gateList" class="gate-list"></ol>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p><small>&copy; <span data-year></span> ShelterLink</small></p>
+      </div>
+    </footer>
+
+    <script type="module" src="/js/utils/errorHandler.js"></script>
+    <script type="module" src="/js/utils/sessionManager.js"></script>
+    <script type="module" src="/js/admin/training-gates.js"></script>
+    <script type="module" src="/js/utils/footerYear.js"></script>
+    <script type="module" src="/js/components/adminNav.js"></script>
+  </body>
+</html>

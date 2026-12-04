@@ -68,7 +68,7 @@ test('filterNavForRole hides admin navigation from volunteers', async () => {
     '../frontend/js/components/navConfig.js'
   );
   assert.deepEqual(filterNavForRole(ADMIN_NAV_ITEMS, 'volunteer'), []);
-  assert.equal(VOLUNTEER_NAV.length, 14);
+  assert.equal(VOLUNTEER_NAV.length, 15);
   const applications = VOLUNTEER_NAV.find((item) => item.id === 'applications');
   assert.equal(applications.href, '/pages/volunteer/my-applications.html');
 });
@@ -90,6 +90,7 @@ test('volunteer nav keeps daily items primary and tucks the rest under More', as
       'My impact',
       'Mileage',
       'Training',
+      'My gates',
       'Resources',
       'Foster',
       'Transport',
@@ -109,6 +110,7 @@ test('volunteer nav keeps daily items primary and tucks the rest under More', as
       'impact',
       'mileage',
       'training',
+      'training-gates',
       'resources',
       'foster',
       'transport',

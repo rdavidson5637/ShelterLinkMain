@@ -1,0 +1,94 @@
+/* Training gates (SL-NEXT-23). A ruled list, not cards. Amber marks what is
+   still to do; brand green marks cleared; danger is only for expired. */
+.gates-next {
+  font-size: 1.05rem;
+  margin-bottom: 0.25rem;
+}
+.gates-counts {
+  color: var(--text-secondary);
+  margin-bottom: 0;
+}
+.gate-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.gate-list > li.gate {
+  list-style: none;
+  margin: 0;
+  padding: 0.85rem 0 0.85rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  border-left: 4px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+.gate--cleared { border-left-color: var(--green) !important; }
+.gate--pending { border-left-color: var(--accent) !important; }
+.gate--expired { border-left-color: var(--danger) !important; }
+.gate--not_used { color: var(--text-secondary); }
+.gate-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.gate-name {
+  font-size: 1.05rem;
+  margin: 0;
+}
+.gate-status {
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.gate--cleared .gate-status { color: var(--green); }
+.gate--expired .gate-status { color: var(--danger); }
+.gate--pending .gate-status { color: var(--accent-ink); background: var(--accent); padding: 0 0.35rem; border-radius: 3px; }
+.gate-detail,
+.gate-expiry,
+.gate-blocks {
+  margin: 0.35rem 0 0;
+}
+.gate-expiry { font-variant-numeric: tabular-nums; }
+.gate-expiry--soon { font-weight: 600; }
+.gate-items {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.95rem;
+}
+.gate-blocks { font-size: 0.95rem; }
+.blocked-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.blocked-list > li {
+  list-style: none;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.blocked-list .who {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+}
+.blocked-list .who a { font-weight: 600; }
+.blocked-list ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.95rem;
+}
+.gates-window {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+.gates-window label { margin: 0; flex: 0 1 10rem; }
+.gates-window button { margin: 0; width: auto; }
