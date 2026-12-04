@@ -23,6 +23,7 @@ const {
   evaluateBrandColour,
   tokensForStoredColour,
 } = require('../utils/colourContrast');
+const { schemeKeyForRegulator } = require('../utils/vettingScheme');
 
 const LOGO_TYPES = new Set(['image/jpeg', 'image/png']);
 const MAX_LOGO_BYTES = 512 * 1024;
@@ -49,12 +50,13 @@ function publicBrand(row) {
     hasLogo: Boolean(row.has_logo),
     primaryColour: tokens ? primaryColour : null,
     colourTokens: tokens,
+    vettingScheme: schemeKeyForRegulator(row.charity_regulator),
   };
 }
 
 async function readRow(shelterId) {
   const [rows] = await pool.execute(
-    `SELECT name, slug, primary_colour, logo_mime, logo_storage_key,
+    `SELECT name, slug, primary_colour, logo_mime, logo_storage_key, charity_regulator,
             ( (logo IS NOT NULL AND octet_length(logo) > 0)
               OR (logo_storage_key IS NOT NULL AND length(logo_storage_key) > 0)
             ) AS has_logo

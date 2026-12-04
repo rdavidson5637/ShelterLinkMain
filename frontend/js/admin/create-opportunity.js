@@ -3,6 +3,7 @@ import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility
 import { renderTagChips, getSelectedTagIds } from '../components/tagChips.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
 import { combineDateTime } from '../utils/dateFormat.js';
+import { loadVettingScheme } from '../utils/vettingScheme.js';
 
 const form = document.getElementById('opportunityForm');
 const messageEl = document.getElementById('message');
@@ -324,6 +325,8 @@ async function loadTemplates() {
 async function init() {
   await requireAuth();
   await enforceAdminAccess();
+  // Relabel the AccessNI options as DBS for England and Wales shelters (SL-NEXT-20).
+  await loadVettingScheme();
   setDateConstraints();
   await loadQualifications();
   await loadAnimals();

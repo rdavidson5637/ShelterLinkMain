@@ -11,6 +11,7 @@ const {
   buildVisiblePipeline,
   toVolunteerSafePipeline,
 } = require('../utils/onboardingPipeline');
+const { currentSchemeKey } = require('../utils/vettingScheme');
 
 const CHECK_TYPES = new Set([
   'accessni_basic',
@@ -671,7 +672,7 @@ async function getOnboardingChecklist(userId) {
       flagged_checks: checks.filter((c) => c.status === 'flagged').length,
       created_at: profile && profile.created_at ? profile.created_at : null,
       profile_created_at: profile && profile.created_at ? profile.created_at : null,
-    });
+    }, { vettingScheme: await currentSchemeKey() });
     pipelineSummary = toVolunteerSafePipeline(fallback);
   }
 
@@ -1177,7 +1178,8 @@ async function getOnboardingPipeline({ now = new Date() } = {}) {
     });
   }
 
-  const visible = buildVisiblePipeline(enrichedRows, { now });
+  const vettingScheme = await currentSchemeKey();
+  const visible = buildVisiblePipeline(enrichedRows, { now, vettingScheme });
 
   return {
     stages: PIPELINE_STAGES,
@@ -1215,7 +1217,7 @@ async function getOnboardingPipelineForUser(userId, { now = new Date() } = {}) {
       shadow_shift_booked: Number(row.shadow_shift_booked) > 0,
       shadow_shift_completed: Number(row.shadow_shift_completed) > 0,
     },
-    { now }
+    { now, vettingScheme: await currentSchemeKey() }
   );
 }
 

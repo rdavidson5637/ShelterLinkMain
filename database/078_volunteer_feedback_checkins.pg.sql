@@ -14,10 +14,14 @@
 
 BEGIN;
 
+-- Only needs the multi-shelter schema from 033 (the shelters table and the
+-- assert_same_shelter helper). It does not depend on shelter 1's slug, so it
+-- also applies cleanly to a seeded demo database where shelter 1 is renamed.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM shelters WHERE id = 1 AND slug = 'assisi') THEN
-    RAISE EXCEPTION 'Shelter id 1 slug assisi is missing. Apply 033 first.';
+  IF to_regclass('public.shelters') IS NULL
+     OR to_regprocedure('public.assert_same_shelter(integer, text, text, integer)') IS NULL THEN
+    RAISE EXCEPTION 'Multi-shelter schema is missing. Apply 033 first.';
   END IF;
 END $$;
 

@@ -1,5 +1,7 @@
 'use strict';
 
+const { schemeName } = require('./vettingScheme');
+
 /**
  * Visible onboarding pipeline (SL-NEXT-16).
  *
@@ -158,7 +160,9 @@ function num(value) {
  * determine the plain-word next step, owner, reason, waiting duration, and
  * whether the step has sat for more than three days (`needs_nudge`).
  */
-function evaluateApplicantPipeline(raw = {}, { now = new Date() } = {}) {
+function evaluateApplicantPipeline(raw = {}, { now = new Date(), vettingScheme = 'either' } = {}) {
+  // Scheme name follows the shelter's location (SL-NEXT-20); labels only.
+  const scheme = schemeName(vettingScheme);
   const nowDate = now instanceof Date ? now : new Date(now);
   const nowMs = nowDate.getTime();
 
@@ -386,7 +390,7 @@ function evaluateApplicantPipeline(raw = {}, { now = new Date() } = {}) {
     nudgeTargetPath = '/pages/volunteer/dashboard.html';
   } else if (flaggedChecks > 0) {
     visibleStage = 'induction_booked';
-    nextStep = 'Review flagged AccessNI / background check';
+    nextStep = `Review flagged ${scheme} check`;
     volunteerNextStep = 'Staff are reviewing your background check';
     owner = 'Staff';
     ownerRole = 'staff';
@@ -455,8 +459,8 @@ function evaluateApplicantPipeline(raw = {}, { now = new Date() } = {}) {
     actionLabel = 'Tick induction';
   } else if (pendingChecks > 0 && clearChecks === 0) {
     visibleStage = 'induction_booked';
-    nextStep = 'Record AccessNI / background check outcome once received';
-    volunteerNextStep = 'Waiting for your AccessNI / background check to clear';
+    nextStep = `Record ${scheme} check outcome once received`;
+    volunteerNextStep = `Waiting for your ${scheme} check to clear`;
     owner = 'Staff';
     ownerRole = 'staff';
     reason = 'Background check requested or pending';
@@ -464,7 +468,7 @@ function evaluateApplicantPipeline(raw = {}, { now = new Date() } = {}) {
     actionLabel = 'Update check';
   } else if (clearChecks === 0 && !isEstablishedActive && !shadowShiftBooked && !buddyUserId) {
     visibleStage = 'induction_booked';
-    nextStep = 'Book induction and record clear AccessNI check';
+    nextStep = `Book induction and record clear ${scheme} check`;
     volunteerNextStep = 'Staff will arrange your induction and background check';
     owner = 'Staff';
     ownerRole = 'staff';
@@ -639,9 +643,9 @@ function evaluateApplicantPipeline(raw = {}, { now = new Date() } = {}) {
  * Group evaluated applicants into the 5 visible pipeline stages, sorted so
  * stuck/flagged applicants surface at the top of each stage.
  */
-function buildVisiblePipeline(rawApplicants = [], { now = new Date() } = {}) {
+function buildVisiblePipeline(rawApplicants = [], { now = new Date(), vettingScheme = 'either' } = {}) {
   const evaluated = (Array.isArray(rawApplicants) ? rawApplicants : []).map((row) =>
-    evaluateApplicantPipeline(row, { now })
+    evaluateApplicantPipeline(row, { now, vettingScheme })
   );
 
   const byStage = Object.fromEntries(VISIBLE_STAGE_KEYS.map((key) => [key, []]));

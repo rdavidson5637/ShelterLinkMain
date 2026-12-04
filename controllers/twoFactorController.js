@@ -3,7 +3,7 @@
 /**
  * SL-NEXT-06 — optional two-factor sign-in (TOTP) for staff and admin.
  *
- * Staff and admin can see AccessNI vetting data, so they may add an
+ * Staff and admin can see AccessNI / DBS vetting data, so they may add an
  * authenticator app as a second step. Volunteers are not offered it here.
  *
  * Sign-in with 2FA on:

@@ -10,6 +10,11 @@ import {
 import { buildTodayViewModel, mondayOfIso } from '../utils/todayModel.js';
 import { createStatusBadge } from '../components/statusBadge.js';
 import { mountInstallPrompt } from '../components/installPrompt.js';
+import {
+  checkTypeLabel as vettingCheckTypeLabel,
+  currentVettingScheme,
+  loadVettingScheme,
+} from '../utils/vettingScheme.js';
 import { ADD_SHIFT_HREF, NO_SHIFTS_THIS_WEEK, emptyStateHtml } from '../utils/emptyStates.js';
 
 const logoutButton = document.getElementById('logoutButton');
@@ -729,14 +734,9 @@ async function loadRecentHours() {
   }
 }
 
+// Scheme name follows the shelter's location: AccessNI, DBS, or both (SL-NEXT-20).
 function checkTypeLabel(value) {
-  const labels = {
-    accessni_basic: 'AccessNI Basic',
-    accessni_standard: 'AccessNI Standard',
-    accessni_enhanced: 'AccessNI Enhanced',
-    other: 'Other check',
-  };
-  return labels[value] || 'Background check';
+  return vettingCheckTypeLabel(value, currentVettingScheme());
 }
 
 const THIS_WEEK_GROUPS = [
@@ -1116,6 +1116,7 @@ async function init() {
   await requireAuth();
   const user = await enforceAdmin();
   if (!user) return;
+  await loadVettingScheme();
 
   if (logoutButton) {
     logoutButton.addEventListener('click', (event) => {
