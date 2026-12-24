@@ -6,7 +6,7 @@
 // Every entry point refuses a database that is not on localhost or whose name
 // is not the one the caller expects.
 
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -176,7 +176,73 @@ function sessionCookie(setCookie) {
   return cookie;
 }
 
+/**
+ * Boot the real app against a throwaway local database, run fn, then clean up.
+ * Call this from a *.run.js file: it sets DATABASE_URL before loading the app.
+ */
+async function runLive({ dbName, pgPort, env = {} }, fn) {
+  const service = process.env.TENANT_DATABASE_URL
+    ? withDatabase(process.env.TENANT_DATABASE_URL, dbName)
+    : '';
+  const url = service || `postgresql://postgres@127.0.0.1:${pgPort}/${dbName}`;
+  assertLocalTestUrl(url, dbName);
+  Object.assign(process.env, {
+    DATABASE_URL: url,
+    NODE_ENV: 'test',
+    SESSION_SECRET: 'live-test-secret-value-not-real',
+    TZ: 'Europe/London',
+    ...env,
+  });
+
+  let cluster;
+  let admin;
+  let server;
+  let closePool;
+  try {
+    if (service) await resetServiceDatabase(url, dbName);
+    else cluster = startCluster({ dataDir: `/tmp/${dbName}`, port: pgPort, dbName });
+    admin = new Client({ connectionString: url });
+    await admin.connect();
+    await applySchema(admin);
+    const { app } = require('../../server');
+    closePool = require('../../config/database').closePool;
+    server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    await fn({ port: server.address().port, admin });
+  } finally {
+    if (server) await new Promise((resolve) => server.close(() => resolve()));
+    if (closePool) await closePool().catch((error) => console.error(error.message));
+    if (admin) await admin.end().catch(() => {});
+    if (service) await dropServiceDatabase(url, dbName).catch((error) => console.error(error.message));
+    if (cluster) cluster.stop();
+  }
+}
+
+/** Run a *.run.js file in its own process. Skips only where no local Postgres can start. */
+function spawnLiveRun(t, file) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [file], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    child.on('error', reject);
+    child.on('exit', (code) => {
+      if (code === 0) return resolve(output);
+      const noPostgres = !process.env.CI && !process.env.TENANT_DATABASE_URL
+        && /shmget|could not create shared memory segment|Operation not permitted|EPERM|initdb was not found|cannot be run as root/i.test(output);
+      if (noPostgres) {
+        t.skip('Local Postgres cannot start here');
+        return resolve(output);
+      }
+      return reject(new Error(`${path.basename(file)} failed with code ${code}\n${output}`));
+    });
+  });
+}
+
 module.exports = {
+  runLive,
+  spawnLiveRun,
   assertLocalTestUrl,
   withDatabase,
   startCluster,
