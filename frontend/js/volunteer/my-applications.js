@@ -371,7 +371,7 @@ function renderApplications() {
       cancelBtn.type = 'button';
       cancelBtn.className = 'secondary button-secondary';
       cancelBtn.textContent = 'Cancel Application';
-      cancelBtn.style.cssText = 'border: 2px solid #ff9800; color: #e65100; margin-top: 0.5rem;';
+      cancelBtn.style.cssText = 'border: 2px solid var(--border-strong); color: var(--text); margin-top: 0.5rem;';
       cancelBtn.addEventListener('click', () => {
         showConfirm({
           heading: 'Cancel this application?',
@@ -406,7 +406,7 @@ function renderApplications() {
       swapBtn.type = 'button';
       swapBtn.className = 'secondary button-secondary';
       swapBtn.textContent = 'Request swap';
-      swapBtn.style.cssText = 'border: 2px solid #1565c0; color: #0d47a1; margin-top: 0.5rem; margin-left: 0.5rem;';
+      swapBtn.style.cssText = 'border: 2px solid var(--green); color: var(--green); margin-top: 0.5rem; margin-left: 0.5rem;';
       swapBtn.addEventListener('click', () => {
         showConfirm({
           heading: 'Request a shift swap?',
@@ -435,7 +435,7 @@ function renderApplications() {
       card.appendChild(swapBtn);
     } else if (isAccepted && app.open_swap_id) {
       const swapNote = document.createElement('p');
-      swapNote.style.cssText = 'margin-top:0.5rem;font-size:var(--text-sm);color:#1565c0;';
+      swapNote.style.cssText = 'margin-top:0.5rem;font-size:var(--text-sm);color:var(--text-secondary);';
       swapNote.textContent = 'Swap request open — waiting for cover.';
       card.appendChild(swapNote);
     }

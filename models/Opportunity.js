@@ -430,8 +430,8 @@ async function appendActivityNote(opportunityId, note, when = new Date()) {
   const sql = `
     UPDATE ${TABLE}
     SET activity_notes = CASE
-      WHEN activity_notes IS NULL OR activity_notes = '' THEN ?
-      ELSE CONCAT(activity_notes, '\n', ?)
+      WHEN activity_notes IS NULL OR activity_notes = '' THEN ?::text
+      ELSE CONCAT(activity_notes, '\n', ?::text)
     END
     WHERE opportunity_id = ?
   `;

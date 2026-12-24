@@ -219,6 +219,11 @@ function initCalendar() {
   });
 
   calendar.render();
+  // The arrows sit inside buttons that already have names.
+  calendarEl.querySelectorAll('.fc-icon[role="img"]').forEach((icon) => {
+    icon.removeAttribute('role');
+    icon.setAttribute('aria-hidden', 'true');
+  });
 
   viewMonthButton?.addEventListener('click', () => switchView('dayGridMonth'));
   viewWeekButton?.addEventListener('click', () => switchView('dayGridWeek'));

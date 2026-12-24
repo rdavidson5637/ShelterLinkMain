@@ -63,6 +63,18 @@
       .fc-event-title {
         font-weight: 600;
       }
+      .fc .fc-day-other .fc-daygrid-day-top,
+      .fc .fc-button-primary:disabled {
+        opacity: 1;
+      }
+      .fc .fc-day-other .fc-daygrid-day-number {
+        color: var(--text-secondary);
+      }
+      .fc .fc-button-primary:disabled {
+        background: var(--surface);
+        border-color: var(--border);
+        color: var(--text-secondary);
+      }
       .fc-daygrid-event-dot {
         display: none;
       }
@@ -82,7 +94,7 @@
           <span class="brand-mark" aria-hidden="true"></span>
           <strong>ShelterLink</strong>
         </a>
-        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navMenu" aria-label="Toggle navigation">Menu</button>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navMenu">Menu</button>
         <ul class="nav-menu" id="navMenu" data-volunteer-nav></ul>
         <button id="logoutButton" class="secondary">Logout</button>
       </nav>

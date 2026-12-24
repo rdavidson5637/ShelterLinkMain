@@ -1875,6 +1875,13 @@ small,
     overflow-x: auto;
     white-space: nowrap;
   }
+
+  /* The calendar draws its grid with tables. As blocks they collapse to nothing. */
+  .fc table {
+    display: table;
+    overflow: visible;
+    white-space: normal;
+  }
 }
 
 @media (max-width: 600px) {
@@ -4156,7 +4163,8 @@ body.staff-app .dashboard-main > section {
 .staff-search-input {
   width: 100%;
   margin: 0 !important;
-  padding: 0.4rem 2rem 0.4rem 0.65rem !important;
+  /* Left room for Pico's magnifier icon. */
+  padding: 0.4rem 2rem 0.4rem 2.5rem !important;
   height: auto !important;
   min-height: 44px;
   font-size: var(--text-sm) !important;
