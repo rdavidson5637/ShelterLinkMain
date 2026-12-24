@@ -707,6 +707,42 @@ th.column-group {
   }
 }
 
+/* Tables with no card version of the same list. On a phone each row stacks,
+   so the actions stay on screen. .directory-table hides the table on a phone
+   and needs a .directory-cards list beside it. */
+@media (max-width: 768px) {
+  .stacked-table table,
+  .stacked-table tbody,
+  .stacked-table tr,
+  .stacked-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .stacked-table thead {
+    display: none;
+  }
+
+  .stacked-table tbody tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .table-wrapper.stacked-table tbody td {
+    padding: 0.2rem 0.75rem;
+    border: 0;
+    white-space: normal;
+  }
+
+  .stacked-table tbody td:first-child {
+    font-weight: 600;
+  }
+
+  .stacked-table td button {
+    min-height: 44px;
+  }
+}
+
 /* The asset is a 682x1024 JPEG (despite .png) with a circular badge on a
    square canvas. Inscribe the badge in the 36px mark and clip to a circle
    so Pico cannot leave square corners showing. */
