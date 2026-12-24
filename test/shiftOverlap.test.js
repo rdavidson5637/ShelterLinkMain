@@ -21,3 +21,8 @@ test('a confirmed request skips the check', async () => {
   assert.equal(await overlapWarning({ userId: 2, opportunityId: 1, confirmed: true }), null);
   assert.equal(mock.calls.length, 0);
 });
+
+test('the confirm dialog is styled by the shared stylesheet, so it is readable on every page', () => {
+  const css = require('fs').readFileSync(path.join(__dirname, '..', 'frontend/public/css/custom.css'), 'utf8');
+  assert.match(css, /\.confirm-dialog-card \{[^}]*background/);
+});
