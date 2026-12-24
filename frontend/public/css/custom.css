@@ -1122,6 +1122,13 @@ form label {
   gap: 1rem;
 }
 
+/* Without this, one wide child (a table, a long select) stretches the whole
+   form past the edge of a phone. */
+.form-grid > *,
+.form-grid fieldset {
+  min-width: 0;
+}
+
 .form-grid label {
   margin-bottom: 0;
 }
@@ -3580,6 +3587,7 @@ body.staff-app .dashboard-main > section {
 }
 
 .usual-availability-table thead th {
+  min-width: 0;
   font-weight: 600;
   background: var(--surface);
   font-size: var(--text-sm);
@@ -3602,6 +3610,13 @@ body.staff-app .dashboard-main > section {
   min-width: 44px;
   min-height: 44px;
   margin: 0;
+}
+
+@media (max-width: 600px) {
+  .usual-availability-table th,
+  .usual-availability-table td {
+    padding: 0.25rem 0.35rem;
+  }
 }
 
 .usual-availability-panel {

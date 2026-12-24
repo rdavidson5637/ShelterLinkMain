@@ -333,7 +333,17 @@ function renderTable() {
       meta.className = 'person-card-meta';
       meta.textContent = `Last 12 months: ${attended} attended · ${noShows} no-shows · ${lateCancellations} late cancellations · ${hours} hours${canInvite(volunteer) ? ` · ${INVITE_LABELS[volunteer.invite_status]}` : ''}`;
       const status = createStatusBadge(isApproved ? 'approved' : 'pending');
-      card.append(name, email, status, emergency, meta, volunteerActions(volunteer, isApproved));
+      const phone = document.createElement('p');
+      phone.className = 'person-card-meta';
+      if (volunteer.phone) {
+        const call = document.createElement('a');
+        call.href = `tel:${String(volunteer.phone).replace(/[^\d+]/g, '')}`;
+        call.textContent = volunteer.phone;
+        phone.append('Phone: ', call);
+      } else {
+        phone.textContent = 'Phone not set';
+      }
+      card.append(name, email, status, phone, emergency, meta, volunteerActions(volunteer, isApproved));
       cardList.appendChild(card);
     }
   });

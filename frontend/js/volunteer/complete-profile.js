@@ -466,7 +466,8 @@ async function loadNotificationPrefs() {
     const status = document.getElementById('pushStatus');
     const pushConfigured = prefs.configured === true;
     if (status && !pushConfigured) {
-      status.textContent = 'Browser push is not configured on this server (email alerts still work).';
+      // The notifications panel above already says phone alerts are off.
+      status.textContent = 'Your choices are saved for when alerts are switched on.';
     }
   } catch (error) {
     console.error('[Profile] loadNotificationPrefs error:', error);
