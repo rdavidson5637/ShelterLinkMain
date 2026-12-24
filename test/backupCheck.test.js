@@ -24,7 +24,7 @@ test('ready only when everything is in place', () => {
 });
 
 test('never prints the key', () => {
-  for (const key of ['a-long-enough-test-key', 'short']) {
+  for (const key of ['a-long-enough-test-key', 'zq9x']) {
     assert.ok(!JSON.stringify(checkReport({ ...good, key })).includes(key));
   }
 });
