@@ -303,6 +303,10 @@ async function refreshAudience() {
       } (${rule}). Unqualified volunteers will not see this card.`;
       audienceLineEl.dataset.tone = 'ready';
     }
+    if (data.alerts_on === false) {
+      audienceLineEl.textContent += ' Email and phone alerts are not switched on, so they will only see it when they open ShelterLink.';
+      audienceLineEl.dataset.tone = 'warning';
+    }
   } catch (error) {
     if (seq !== state.audienceRequestSeq) return;
     console.error('[UrgentCover] audience check error:', error);
