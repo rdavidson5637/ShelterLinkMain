@@ -10,6 +10,6 @@ function goToDashboard(user) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   const btn = document.getElementById('dashboardButton');
-  const user = await checkAuth();
+  const user = await checkAuth().catch(() => null);
   btn.addEventListener('click', () => goToDashboard(user));
 });

@@ -16,6 +16,7 @@ const LIMITS = {
   login: positiveInt('RATE_LIMIT_LOGIN', 15),
   loginAccount: positiveInt('RATE_LIMIT_LOGIN_ACCOUNT', 5),
   api: positiveInt('RATE_LIMIT_API', 300),
+  apiUser: positiveInt('RATE_LIMIT_API_USER', 1500),
   register: positiveInt('RATE_LIMIT_REGISTER', 8),
   registerEmail: positiveInt('RATE_LIMIT_REGISTER_EMAIL', 3),
   forgotPassword: positiveInt('RATE_LIMIT_FORGOT', 5),
@@ -103,10 +104,28 @@ const twoFactorAccountLimiter = rateLimit({
   },
 });
 
-// General API limit — generous enough for real use, tight enough to block abuse
+function signedInUserId(req) {
+  return (req.session && req.session.userId) || null;
+}
+
+function apiLimitFor(req) {
+  if (process.env.NODE_ENV === 'test') return 10000;
+  return signedInUserId(req) ? LIMITS.apiUser : LIMITS.api;
+}
+
+function apiLimitKey(req) {
+  const userId = signedInUserId(req);
+  return userId ? `user:${userId}` : ipKeyGenerator(req.ip || 'anon');
+}
+
+// General API limit. Signed-out traffic is counted per IP. Signed-in people
+// get their own budget: a dashboard load is 14 to 24 requests, and everyone at
+// a shelter shares one IP, so a shared 300 ran out in about 12 page loads.
+// The user id comes from the server-side session, never from the request.
 const apiLimiter = rateLimit({
   windowMs: WINDOW_MS,
-  max: process.env.NODE_ENV === 'test' ? 10000 : LIMITS.api,
+  max: apiLimitFor,
+  keyGenerator: apiLimitKey,
   message: 'Too many requests. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
@@ -285,6 +304,8 @@ module.exports = {
   loginAccountLimiter,
   twoFactorAccountLimiter,
   apiLimiter,
+  apiLimitFor,
+  apiLimitKey,
   registerLimiter,
   registerEmailLimiter,
   forgotPasswordLimiter,
