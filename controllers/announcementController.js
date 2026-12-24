@@ -136,6 +136,10 @@ async function emailAnnouncement(req, res) {
       }
     }
 
+    if (!sent) {
+      return res.status(502).json({ error: 'None of the emails went out. Try again later.', sent, failed: failures.length });
+    }
+
     const updated = await ShelterAnnouncement.markEmailed(item.id, sent);
     return res.status(200).json({
       message: `Emailed ${sent} active volunteer${sent === 1 ? '' : 's'}`,

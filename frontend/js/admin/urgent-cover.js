@@ -4,6 +4,7 @@ import { formatShiftWhen, parseShiftDate, toIsoDateLocal } from '../utils/dateFo
 import { buildUrgentCoverPreview, formatNeedCount, formatQualificationRule } from '../utils/urgentCoverModel.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { emptyStateHtml } from '../utils/emptyStates.js';
+import { alertsNote } from '../utils/urgentAlertsNote.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const messageEl = document.getElementById('urgentCoverMessage');
@@ -465,7 +466,7 @@ async function handleSubmit(event) {
       'success',
       `Urgent-cover card posted: ${summary}. Targeted to ${recipients} qualified ${
         recipients === 1 ? 'volunteer' : 'volunteers'
-      } (${qualNames} only).`
+      } (${qualNames} only).${alertsNote(body)}`
     );
 
     if (state.mode === 'new') {
