@@ -21,6 +21,7 @@ const {
 
 const { validateBody, positiveParam } = require('../middleware/validate');
 const { bodies } = require('../validation/bodies');
+const { requireEmailForStaff } = require('../middleware/requireEmail');
 
 const router = express.Router();
 router.param('userId', positiveParam('userId'));
@@ -46,11 +47,12 @@ router.post(
 );
 router.get('/admin/expiring', isAuthenticated, requireStaff, listExpiringChecks);
 router.get('/volunteers/:userId/references', isAuthenticated, requireStaff, listVolunteerReferences);
-router.post('/volunteers/:userId/references', isAuthenticated, requireStaff, validateBody(bodies.referenceRequest), requestReference);
+router.post('/volunteers/:userId/references', isAuthenticated, requireStaff, requireEmailForStaff, validateBody(bodies.referenceRequest), requestReference);
 router.post(
   '/volunteers/:userId/references/:id/send',
   isAuthenticated,
   requireStaff,
+  requireEmailForStaff,
   validateBody(bodies.empty),
   sendReferenceRequest
 );

@@ -5,8 +5,25 @@ rebuild from. Supabase's free project does not give you point-in-time restore.
 This runbook is the restore path.
 
 The database is Postgres. The scripts use `pg_dump` and `psql`. `pg_dump`
-reads one consistent snapshot and includes functions and triggers. That is the
-Postgres equivalent of `mysqldump --single-transaction --routines --triggers`.
+reads one consistent snapshot and includes functions and triggers.
+
+## Check first
+
+```bash
+npm run backup -- --check
+```
+
+This takes no backup and changes nothing. It says whether the key is set,
+whether `pg_dump` is installed and new enough for the database, whether the
+database answers, and whether `backups/` can be written to. It never prints
+the key or the connection string.
+
+On 24 December 2026 `BACKUP_ENCRYPTION_KEY` was not set on Railway, so no
+backup could be taken there. Setting it is for Ryan only.
+
+**Railway is not a place to keep backups.** Files written inside the app
+container are lost on the next deploy. Run the backup on another machine, or
+copy the file off straight away.
 
 ## Take a backup
 
@@ -143,13 +160,16 @@ shell. Step 3 does that. Check it before every command.
    connect to local Postgres. If it asks for the production password or hangs,
    stop.
 
-4. **Create the role the dump expects.** Tenant tables have row-level security
-   policies `TO shelterlink_tenant` (migration 033). A fresh Postgres server
-   does not have that role, and the restore stops at the first missing role.
-   Roles belong to the whole server, so do this once per drill machine:
+4. **Create the roles the dump expects.** Migration 033 uses
+   `shelterlink_tenant`. Migration 062 uses `shelterlink_app` and
+   `shelterlink_platform`. A fresh Postgres server has none of them, and the
+   restore stops at the first missing role. Roles belong to the whole server,
+   so do this once per drill machine:
 
    ```bash
    psql -d postgres -c "CREATE ROLE shelterlink_tenant NOLOGIN NOBYPASSRLS;"
+   psql -d postgres -c "CREATE ROLE shelterlink_app NOLOGIN NOBYPASSRLS;"
+   psql -d postgres -c "CREATE ROLE shelterlink_platform NOLOGIN NOBYPASSRLS;"
    ```
 
 5. **Create an empty scratch database.**
@@ -185,8 +205,8 @@ shell. Step 3 does that. Check it before every command.
    psql -d shelterlink_restore_drill -tAc 'select filename from schema_migrations order by filename'
    ```
 
-   The list should match production's. Migrations 039 and 040 are not applied
-   to production, so they should not appear.
+   The list should match production's. On 24 December 2026 that was 59 files,
+   the newest `078_volunteer_feedback_checkins.pg.sql`.
 
 8. **Compare row counts with the dump itself.** This proves every row in the
    file reached the database. It does not touch production.

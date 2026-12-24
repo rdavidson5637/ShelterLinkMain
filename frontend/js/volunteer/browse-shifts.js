@@ -9,6 +9,7 @@ import {
   skillIneligibilityReason,
   partitionBySkillEligibility,
 } from '../utils/shiftSkills.js';
+import { requestWithOverlapCheck } from '../utils/shiftOverlap.js';
 
 const shiftsContainer = document.getElementById('shifts-container');
 const coverShiftsSection = document.getElementById('coverShiftsSection');
@@ -217,10 +218,11 @@ async function handleApplyFromModal(opportunity, id, options = {}) {
   if (!confirmed) return;
 
   try {
-    const res = await apiRequest('/applications', {
+    const res = await requestWithOverlapCheck('/applications', {
       method: 'POST',
       body: { opportunityId: id },
     });
+    if (!res) return;
 
     if (res.status === 201) {
       const body = await res.json().catch(() => ({}));
@@ -554,7 +556,11 @@ function renderCoverSwapCard(swap) {
     );
     if (!confirmed) return;
     try {
-      const res = await apiRequest(`/applications/swaps/${swap.id}/claim`, { method: 'POST' });
+      const res = await requestWithOverlapCheck(`/applications/swaps/${swap.id}/claim`, { method: 'POST' }, {
+        question: 'Do you still want to cover it?',
+        confirmText: 'Yes, cover it anyway',
+      });
+      if (!res) return;
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         alert(body?.error || 'Unable to claim this shift.');

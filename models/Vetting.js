@@ -219,6 +219,18 @@ async function issueReferenceRequest(id, { requestedBy = null, expiresAt = null 
   };
 }
 
+/** The request email failed. Put the reference back so staff can send it again. */
+async function markReferenceUnsent(id) {
+  await pool.execute(
+    `
+      UPDATE volunteer_references
+      SET status = 'pending', requested_at = NULL, expires_at = NULL
+      WHERE id = ? AND status = 'requested'
+    `,
+    [id]
+  );
+}
+
 async function createReferenceRequest({
   userId,
   refereeName,
@@ -1242,6 +1254,7 @@ module.exports = {
   nominateReference,
   deletePendingReference,
   issueReferenceRequest,
+  markReferenceUnsent,
   createReferenceRequest,
   findReferenceById,
   findReferenceByToken,

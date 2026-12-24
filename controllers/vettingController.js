@@ -109,6 +109,8 @@ async function requestReference(req, res) {
       });
     } catch (emailError) {
       console.error('[Vetting] reference email failed:', emailError.message);
+      await Vetting.markReferenceUnsent(reference.id);
+      return res.status(502).json({ error: 'The email did not go out. Check the address, then send it again.', link_sent: false });
     }
 
     try {
@@ -180,6 +182,8 @@ async function sendReferenceRequest(req, res) {
       });
     } catch (emailError) {
       console.error('[Vetting] sendReferenceRequest email failed:', emailError.message);
+      await Vetting.markReferenceUnsent(refId);
+      return res.status(502).json({ error: 'The email did not go out. Check the address, then send it again.', link_sent: false });
     }
 
     try {

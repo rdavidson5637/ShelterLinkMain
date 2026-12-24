@@ -1,6 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, logout } from '../auth.js';
 import { showOpportunityModal, hideOpportunityModal } from '../components/opportunityModal.js';
+import { requestWithOverlapCheck } from '../utils/shiftOverlap.js';
 
 const calendarEl = document.getElementById('calendar');
 const calendarEmptyState = document.getElementById('calendarEmptyState');
@@ -91,10 +92,11 @@ async function handleApplyFromModal(opportunity, id, options = {}) {
   if (!confirmed) return;
 
   try {
-    const res = await apiRequest('/applications', {
+    const res = await requestWithOverlapCheck('/applications', {
       method: 'POST',
       body: { opportunityId: id },
     });
+    if (!res) return;
 
     if (res.status === 201) {
       const body = await res.json().catch(() => ({}));
@@ -217,6 +219,11 @@ function initCalendar() {
   });
 
   calendar.render();
+  // The arrows sit inside buttons that already have names.
+  calendarEl.querySelectorAll('.fc-icon[role="img"]').forEach((icon) => {
+    icon.removeAttribute('role');
+    icon.setAttribute('aria-hidden', 'true');
+  });
 
   viewMonthButton?.addEventListener('click', () => switchView('dayGridMonth'));
   viewWeekButton?.addEventListener('click', () => switchView('dayGridWeek'));

@@ -1,15 +1,40 @@
 import { apiRequest } from './config.js';
 import { isAdminRole, isStaffOrAdminRole } from './utils/roles.js';
 import { getRegistration, clearUserCache } from './pwa.js';
+import { isTemporaryAuthStatus } from './utils/apiErrorPolicy.js';
+import { showBanner } from './components/statusBanner.js';
 
 export { isAdminRole, isStaffOrAdminRole };
 
+/**
+ * The signed-in user, or null when the server says nobody is signed in.
+ *
+ * A rate limit (429) or server fault (5xx) says nothing about who is signed
+ * in. Those throw, so callers stop instead of sending a signed-in person to
+ * the login page. No access is granted: the page simply does not load.
+ */
 export async function checkAuth() {
+  let res;
   try {
-    const res = await apiRequest('/auth/me', { method: 'GET' });
-    if (!res.ok) return null;
-    const user = await res.json();
-    return user || null;
+    res = await apiRequest('/auth/me', { method: 'GET' });
+  } catch (_) {
+    return null;
+  }
+  if (isTemporaryAuthStatus(res.status)) {
+    showBanner({
+      id: 'session-check',
+      message: res.status === 429
+        ? 'ShelterLink is getting too many requests from here. You have not been signed out. Wait a few minutes, then reload.'
+        : 'ShelterLink could not load your account just now. You have not been signed out. Try again in a minute.',
+      actionLabel: 'Reload page',
+      tone: 'warning',
+      onAction: () => window.location.reload(),
+    });
+    throw new Error(`Could not check sign-in (${res.status})`);
+  }
+  if (!res.ok) return null;
+  try {
+    return (await res.json()) || null;
   } catch (_) {
     return null;
   }

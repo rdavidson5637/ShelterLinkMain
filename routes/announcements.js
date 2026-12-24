@@ -13,6 +13,7 @@ const {
   archiveAnnouncement,
   emailAnnouncement,
 } = require('../controllers/announcementController');
+const { requireEmailForStaff } = require('../middleware/requireEmail');
 
 const router = express.Router();
 router.param('id', positiveParam('id'));
@@ -54,6 +55,7 @@ router.post(
   '/:id/email',
   isAuthenticated,
   requireStaff,
+  requireEmailForStaff,
   messageLimiter,
   auditMutations,
   emailAnnouncement

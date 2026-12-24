@@ -22,6 +22,7 @@ const {
 } = require('./utils/sessionCookie');
 const { securityHeaders, permissionsPolicy } = require('./utils/securityHeaders');
 const { buildServiceWorker, getSwVersion } = require('./utils/serviceWorker');
+const { logPendingMigrations } = require('./utils/pendingMigrations');
 
 dotenv.config();
 validateEnv();
@@ -421,6 +422,7 @@ async function startServer() {
     console.log('Testing database connection...');
     await testConnection();
     console.log('✓ Database connection successful!');
+    await logPendingMigrations(pgPool);
 
     if (process.env.NODE_ENV !== 'test') {
       const scheduler = require('./utils/scheduler');

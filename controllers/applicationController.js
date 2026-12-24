@@ -29,6 +29,7 @@ const { isStaffOrAdmin } = require('../middleware/auth');
 const { isTestOrE2EOpportunity } = require('../utils/testOpportunityGuard');
 const { markClosedShifts } = require('./closureController');
 const { isDemoMode } = require('../utils/demoMode');
+const { overlapWarning } = require('../utils/shiftOverlap');
 
 function ensureAuthenticated(req, res) {
   if (!req.session || !req.session.userId) {
@@ -71,7 +72,10 @@ async function claimWaitlistOffer(req, res) {
     if (!token) {
       return res.status(400).json({ error: 'token is required' });
     }
-    const result = await waitlistOffers.claimOfferByToken(token, req.session.userId);
+    const result = await waitlistOffers.claimOfferByToken(token, req.session.userId, {
+      confirmOverlap: req.body?.confirm_overlap === true,
+    });
+    if (result.overlap) return res.status(409).json(result.overlap);
     if (result.error) {
       return res.status(result.status || 400).json({ error: result.error });
     }
@@ -210,6 +214,13 @@ async function applyForOpportunity(req, res) {
         error: 'This opportunity is no longer open for applications.',
       });
     }
+
+    const overlap = await overlapWarning({
+      userId,
+      opportunityId,
+      confirmed: req.body?.confirm_overlap,
+    });
+    if (overlap) return res.status(409).json(overlap);
 
     let bookingMode = bookingPolicy.DEFAULT_MODE;
     let trusted = false;
@@ -399,6 +410,14 @@ async function updateApplicationStatus(req, res) {
           check_expires_before_shift: Boolean(checkAssessment.expiresBeforeShift),
         });
       }
+
+      const overlap = await overlapWarning({
+        userId: existingApplication.user_id,
+        opportunityId: existingApplication.opportunity_id,
+        confirmed: req.body?.confirm_overlap,
+        forStaff: true,
+      });
+      if (overlap) return res.status(409).json(overlap);
     }
 
     // Pass rejection reason through to model

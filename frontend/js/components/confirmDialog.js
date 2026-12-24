@@ -21,7 +21,7 @@ function createDialog() {
       <p id="confirm-dialog-body" class="confirm-dialog-body"></p>
       <div class="confirm-dialog-actions">
         <button type="button" id="confirmDialogCancel" class="confirm-dialog-btn confirm-dialog-btn-keep">Keep Application</button>
-        <button type="button" id="confirmDialogConfirm" class="confirm-dialog-btn confirm-dialog-btn-cancel">Yes Cancel Application</button>
+        <button type="button" id="confirmDialogConfirm" class="secondary confirm-dialog-btn confirm-dialog-btn-cancel">Yes Cancel Application</button>
       </div>
     </div>
   `;

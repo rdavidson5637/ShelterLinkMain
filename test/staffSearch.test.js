@@ -151,7 +151,8 @@ test('StaffSearch scopes all four queries to currentShelterId and returns groupe
           {
             id: 44,
             title: 'Winter clean-up day',
-            event_date: '2026-12-12',
+            // Always in the future, so this does not fail once a fixed date passes.
+            event_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
             location: 'Barn',
             capacity: 20,
             archived_at: null,

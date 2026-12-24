@@ -32,6 +32,11 @@ const LOCAL = USE_SERVICE
 assertLocalTestUrl(LOCAL);
 process.env.DATABASE_URL = LOCAL;
 process.env.NODE_ENV = 'test';
+// Email looks set up but goes to a closed local port, so routes that need it
+// still run and their shelter checks are what gets tested. Nothing is sent.
+process.env.EMAIL_HOST = '127.0.0.1';
+process.env.EMAIL_PORT = '1';
+process.env.EMAIL_FROM = 'isolation@example.test';
 process.env.SESSION_SECRET = 'tenant-isolation-test-secret-value';
 process.env.PORT = '0';
 

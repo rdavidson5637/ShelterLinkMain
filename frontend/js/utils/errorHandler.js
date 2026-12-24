@@ -1,12 +1,14 @@
 /**
  * Global fetch error interceptor for API calls.
- * - Redirects to calm error pages on unrecoverable API failures (403/500).
+ * - Redirects to the calm error page on a bare 403.
+ * - Keeps the page and shows a banner when the server fails (5xx).
  * - Leaves 404/503 to the calling page (empty states, optional resources).
  * - Shows toast notifications for recoverable API failures (e.g. 400/409/429).
  */
 
 import { API_URL } from '../config.js';
-import { shouldRedirectStatus } from './apiErrorPolicy.js';
+import { shouldRedirectStatus, shouldShowLoadProblem } from './apiErrorPolicy.js';
+import { showBanner } from '../components/statusBanner.js';
 
 let installed = false;
 
@@ -75,6 +77,22 @@ async function readErrorMessageFromResponse(res) {
   }
 }
 
+/** The page asks about overlapping shifts itself, so no error toast as well. */
+async function isOverlapWarning(res) {
+  const body = await res.clone().json().catch(() => null);
+  return body?.code === 'shift_overlap';
+}
+
+function showLoadProblem() {
+  showBanner({
+    id: 'load-problem',
+    message: 'Something did not load or save. The rest of this page still works.',
+    actionLabel: 'Reload page',
+    tone: 'warning',
+    onAction: () => window.location.reload(),
+  });
+}
+
 function shouldToastStatus(status) {
   return status === 400 || status === 409 || status === 422 || status === 429;
 }
@@ -98,7 +116,13 @@ if (!installed) {
       return res;
     }
 
+    if (shouldShowLoadProblem(status)) {
+      showLoadProblem();
+      return res;
+    }
+
     if (shouldToastStatus(status)) {
+      if (status === 409 && (await isOverlapWarning(res))) return res;
       const msg = await readErrorMessageFromResponse(res);
       if (msg) showToast(msg, 'error');
       else showToast(`Request failed (${status}).`, 'error');

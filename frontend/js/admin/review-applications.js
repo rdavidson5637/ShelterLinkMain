@@ -6,6 +6,7 @@ import { createOverflowMenu, createIdentityCell } from '../components/overflowMe
 import { isAdminRole } from '../utils/roles.js';
 import { initBookingPolicy, isTrustedUser, canManageTrust, setTrusted } from './booking-policy.js';
 import { emptyStateHtml } from '../utils/emptyStates.js';
+import { requestWithOverlapCheck } from '../utils/shiftOverlap.js';
 
 const statusFilter = document.getElementById('statusFilter');
 const messageEl = document.getElementById('message');
@@ -471,10 +472,15 @@ async function fetchApplications() {
 
 async function handleStatusChange(applicationId, status, notes = null) {
   try {
-    const res = await apiRequest(`/applications/${applicationId}`, {
+    const res = await requestWithOverlapCheck(`/applications/${applicationId}`, {
       method: 'PUT',
       body: { status, notes },
+    }, {
+      question: 'Accept this one too?',
+      confirmText: 'Yes, accept anyway',
+      cancelText: 'No, leave it waiting',
     });
+    if (!res) return;
 
     if (!res.ok) {
       const errorBody = await res.json().catch(() => ({}));

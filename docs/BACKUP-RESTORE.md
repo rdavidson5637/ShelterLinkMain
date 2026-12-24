@@ -13,7 +13,7 @@ backup without the key cannot be restored.
 
 ## Restore drill
 
-This drill has not been run. Do not offer ShelterLink to another rescue until
+This drill has not been run on a production dump. Do not offer ShelterLink to another rescue until
 someone completes it and writes the date here.
 
 The steps are in `docs/runbooks/backup-and-restore.md` under "Restore drill on
@@ -25,6 +25,11 @@ Never restore into the live database for a drill.
 | Date | Who | Dump file date | Made by | Restore time | Result | Notes (roles created, errors) |
 | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | Not done | |
+
+The tooling was tested on 24 December 2026 with made-up data only: dumps from
+both `npm run backup` and `backup-db.sh` were restored to a separate Postgres
+16 server, all 79 tables had matching row counts, and the app started on the
+restored copy. That does not replace the drill above.
 
 Supabase free tier pauses and has no point-in-time restore. This dump is the
 restore path until the project is on a plan that has one.

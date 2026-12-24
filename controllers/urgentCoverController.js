@@ -24,6 +24,8 @@ const VolunteerProfile = require('../models/VolunteerProfile');
 const AdminMessage = require('../models/AdminMessage');
 const { isStaffOrAdmin } = require('../middleware/auth');
 const { notifyUrgentCover } = require('../utils/notify');
+const { isEmailConfigured } = require('../utils/emailConfig');
+const pushService = require('../utils/pushService');
 const { excludeTestOpportunities } = require('../utils/testOpportunityGuard');
 const { firstClosedDay, markClosedShifts } = require('./closureController');
 const { formatDay } = require('../utils/closureDates');
@@ -247,6 +249,8 @@ async function previewUrgentCoverAudience(req, res) {
       count,
       qualifications: matchedQuals,
       targeting: 'qualification_only',
+      // False when neither email nor push is set up, so nobody would be alerted.
+      alerts_on: isEmailConfigured() || pushService.isConfigured(),
     });
   } catch (error) {
     console.error('[UrgentCover] previewUrgentCoverAudience error:', error.message);

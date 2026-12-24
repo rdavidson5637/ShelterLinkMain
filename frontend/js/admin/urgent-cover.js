@@ -4,6 +4,7 @@ import { formatShiftWhen, parseShiftDate, toIsoDateLocal } from '../utils/dateFo
 import { buildUrgentCoverPreview, formatNeedCount, formatQualificationRule } from '../utils/urgentCoverModel.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { emptyStateHtml } from '../utils/emptyStates.js';
+import { alertsNote } from '../utils/urgentAlertsNote.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const messageEl = document.getElementById('urgentCoverMessage');
@@ -302,6 +303,10 @@ async function refreshAudience() {
       } (${rule}). Unqualified volunteers will not see this card.`;
       audienceLineEl.dataset.tone = 'ready';
     }
+    if (data.alerts_on === false) {
+      audienceLineEl.textContent += ' Email and phone alerts are not switched on, so they will only see it when they open ShelterLink.';
+      audienceLineEl.dataset.tone = 'warning';
+    }
   } catch (error) {
     if (seq !== state.audienceRequestSeq) return;
     console.error('[UrgentCover] audience check error:', error);
@@ -465,7 +470,7 @@ async function handleSubmit(event) {
       'success',
       `Urgent-cover card posted: ${summary}. Targeted to ${recipients} qualified ${
         recipients === 1 ? 'volunteer' : 'volunteers'
-      } (${qualNames} only).`
+      } (${qualNames} only).${alertsNote(body)}`
     );
 
     if (state.mode === 'new') {

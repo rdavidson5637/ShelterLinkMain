@@ -15,6 +15,11 @@ export function forgotPasswordFeedback(res, data = {}) {
     };
   }
 
+  // Email is off for everyone, so this says nothing about the address.
+  if (data.code === 'email_not_configured') {
+    return { type: 'error', text: raw, hideForm: false };
+  }
+
   if (res?.ok || status === 401 || status === 404 || LOGIN_FLAVOURED.test(raw)) {
     return { type: 'success', text: GENERIC_RESET_NOTICE, hideForm: true };
   }

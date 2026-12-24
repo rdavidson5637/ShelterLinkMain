@@ -210,10 +210,14 @@ const shiftNote = z
   })
   .strict();
 
+// A yes to the overlapping shift warning.
+const confirmOverlap = z.boolean().optional();
+
 const apply = z
   .object({
     opportunityId: optId,
     opportunity_id: optId,
+    confirm_overlap: confirmOverlap,
   })
   .strict();
 
@@ -221,11 +225,13 @@ const applicationStatus = z
   .object({
     status: optStr(40),
     notes: optStr(2000),
+    confirm_overlap: confirmOverlap,
   })
   .strict();
 
 const checkCode = z.object({ code: optStr(20) }).strict();
-const claimToken = z.object({ token: optStr(200) }).strict();
+const claimToken = z.object({ token: optStr(200), confirm_overlap: confirmOverlap }).strict();
+const claimSwap = z.object({ confirm_overlap: confirmOverlap }).strict();
 
 const hours = z
   .object({
@@ -1100,6 +1106,7 @@ const bodies = {
   applicationStatus,
   checkCode,
   claimToken,
+  claimSwap,
   hours,
   profile,
   emergencyContact,

@@ -42,12 +42,16 @@ export async function mountPushToggle(container) {
 
   async function render() {
     container.replaceChildren();
-    let prefs = { configured: false };
+    let prefs = {};
     try {
       const res = await apiRequest('/push/prefs', { method: 'GET' });
       if (res.ok) prefs = await res.json();
     } catch {
-      prefs = { configured: false };
+      prefs = {};
+    }
+    if (prefs.configured === false) {
+      setContent(container, [para('Phone notifications are not switched on for ShelterLink yet.')]);
+      return;
     }
     if (!prefs.configured) return;
 

@@ -61,12 +61,10 @@ function setMessage(type, text) {
   messageEl.innerHTML = `<p class="${type === 'error' ? 'error' : 'success'}">${escapeHtml(text)}</p>`;
 }
 
+const NO_EMERGENCY_PHONE = 'not set in ShelterLink yet. Use the contact details your shelter gave you.';
+
 function showEmergency(phone) {
-  if (!phone) {
-    emergencyBanner.hidden = true;
-    return;
-  }
-  emergencyPhoneEl.textContent = phone;
+  emergencyPhoneEl.textContent = phone || NO_EMERGENCY_PHONE;
   emergencyBanner.hidden = false;
 }
 
@@ -121,7 +119,7 @@ async function loadMyHome() {
     return;
   }
   const data = await res.json();
-  if (data.emergency_phone) showEmergency(data.emergency_phone);
+  showEmergency(data.emergency_phone);
   applyHomeToForm(data.home || null);
 }
 
@@ -190,7 +188,7 @@ async function loadMatching() {
     return;
   }
   const data = await res.json();
-  if (data.emergency_phone) showEmergency(data.emergency_phone);
+  showEmergency(data.emergency_phone);
   const requests = data.requests || [];
   if (!requests.length) {
     matchingList.innerHTML =
@@ -252,7 +250,7 @@ async function loadPlacements() {
     return;
   }
   const data = await res.json();
-  if (data.emergency_phone) showEmergency(data.emergency_phone);
+  showEmergency(data.emergency_phone);
   const placements = data.placements || [];
   if (!placements.length) {
     placementsList.innerHTML = '<p class="foster-empty">You have no foster placements yet.</p>';

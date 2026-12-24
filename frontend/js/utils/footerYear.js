@@ -5,6 +5,7 @@
  */
 import './skipLink.js';
 import '../pwa.js';
+import './scrollRegions.js';
 import { applyShelterBrand, loadBrand } from '../brand.js';
 import { applyShelterLinks } from '../shelterSlug.js';
 
