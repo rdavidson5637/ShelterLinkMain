@@ -1,5 +1,5 @@
-import { apiRequest } from '/js/config.js';
 import { requireAuth } from '/js/auth.js';
+import { requestWithOverlapCheck } from '/js/utils/shiftOverlap.js';
 
 const statusEl = document.getElementById('claimStatus');
 const claimButton = document.getElementById('claimButton');
@@ -17,10 +17,14 @@ async function init() {
   claimButton.addEventListener('click', async () => {
     claimButton.disabled = true;
     try {
-      const res = await apiRequest('/applications/swaps/claim-by-token', {
+      const res = await requestWithOverlapCheck('/applications/swaps/claim-by-token', {
         method: 'POST',
         body: { token },
       });
+      if (!res) {
+        claimButton.disabled = false;
+        return;
+      }
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         statusEl.textContent = body?.error || 'Unable to claim this shift.';

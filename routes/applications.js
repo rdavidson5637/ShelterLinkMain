@@ -31,7 +31,7 @@ router.post('/', isAuthenticated, validateBody(bodies.apply), applyForOpportunit
 router.get('/my-applications', isAuthenticated, getMyApplications);
 router.get('/swaps/available', isAuthenticated, listAvailableSwaps);
 router.post('/swaps/claim-by-token', isAuthenticated, validateBody(bodies.claimToken), claimSwapByToken);
-router.post('/swaps/:id/claim', isAuthenticated, validateBody(bodies.empty), claimSwap);
+router.post('/swaps/:id/claim', isAuthenticated, validateBody(bodies.claimSwap), claimSwap);
 router.post('/waitlist/claim-by-token', isAuthenticated, validateBody(bodies.claimToken), claimWaitlistOffer);
 router.delete('/swaps/:id', isAuthenticated, cancelSwap);
 router.post('/:id/swap', isAuthenticated, validateBody(bodies.empty), requestSwap);

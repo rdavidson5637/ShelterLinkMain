@@ -14,6 +14,7 @@ const bookingPolicy = require('./bookingPolicy');
 const { isEligibleForWaitlistOffer } = require('./waitlistEligibility');
 const { notifyWaitlistSeatOffer } = require('./notify');
 const { claimJobRun } = require('./jobLog');
+const { overlapWarning } = require('./shiftOverlap');
 
 function appBaseUrl() {
   return String(process.env.APP_URL || '').replace(/\/$/, '') || '';
@@ -180,7 +181,7 @@ async function stillEligibleForConfirm(userId, opportunity) {
 /**
  * Volunteer claims their timed offer. Booking policy decides accepted vs pending.
  */
-async function claimOfferByToken(token, userId) {
+async function claimOfferByToken(token, userId, { confirmOverlap = false } = {}) {
   const offer = await WaitlistOffer.findByClaimToken(token);
   if (!offer) {
     return { error: 'Offer not found or already used', status: 404 };
@@ -211,6 +212,13 @@ async function claimOfferByToken(token, userId) {
   if (!eligibility.ok) {
     return { error: 'You are no longer eligible for this shift', status: 400, reason: eligibility.reason };
   }
+
+  const overlap = await overlapWarning({
+    userId,
+    opportunityId: offer.opportunity_id,
+    confirmed: confirmOverlap,
+  });
+  if (overlap) return { overlap };
 
   let targetStatus = 'pending';
   let confirmed = false;

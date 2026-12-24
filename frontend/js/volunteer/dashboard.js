@@ -15,6 +15,7 @@ import { mountInstallPrompt } from '../components/installPrompt.js';
 import { mountPushToggle } from '../components/pushToggle.js';
 import { buildCalendarSubscribeUrls } from '../utils/calendarUrls.js';
 import { emptyStateHtml } from '../utils/emptyStates.js';
+import { requestWithOverlapCheck } from '../utils/shiftOverlap.js';
 
 let shelterLabel = '';
 
@@ -595,10 +596,11 @@ async function handleClaimShift(opp, button) {
   const oppId = opp.opportunity_id ?? opp.id;
   setButtonBusy(button, true, 'Booking...');
   try {
-    const res = await apiRequest('/applications', {
+    const res = await requestWithOverlapCheck('/applications', {
       method: 'POST',
       body: { opportunityId: oppId },
     });
+    if (!res) return;
     const body = await res.json().catch(() => ({}));
     if (res.status === 201) {
       const status = body.status || 'accepted';
