@@ -1,3 +1,8 @@
+-- OLD MySQL FILE, KEPT FOR REFERENCE ONLY. DO NOT RUN IT.
+-- ShelterLink runs on Postgres. Use database/schema.pg.sql and
+-- database/seed.pg.sql through `npm run db:reset`, and `npm run migrate` for
+-- changes. The numbered files that end in .sql without .pg are old too.
+--
 -- ============================================================================
 -- ShelterLink — Full Database Schema
 -- Animal shelter volunteer management system
