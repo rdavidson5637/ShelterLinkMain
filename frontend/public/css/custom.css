@@ -1472,6 +1472,85 @@ footer {
 /* --------------------------------------------------------------------------
    Dialog
    -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+   Confirm dialog (js/components/confirmDialog.js), used on many pages
+   -------------------------------------------------------------------------- */
+
+.confirm-dialog {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.confirm-dialog-card {
+  max-width: 440px;
+  padding: 1.5rem;
+  background: var(--surface, #ffffff);
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+}
+
+.confirm-dialog-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  margin: 0 0 0.75rem;
+  color: var(--green, #0f766e);
+}
+
+.confirm-dialog-body {
+  font-size: var(--text-md);
+  margin: 0 0 1.25rem;
+  color: var(--text-secondary, #5b6670);
+  line-height: 1.5;
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.confirm-dialog-btn {
+  min-height: 48px;
+  padding: 0.75rem 1.25rem;
+  font-size: var(--text-md);
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.confirm-dialog-btn:focus-visible {
+  outline: 2px solid var(--green, #0f766e);
+  outline-offset: 2px;
+}
+
+.confirm-dialog-btn-keep {
+  background: var(--green, #0f766e);
+  color: var(--on-primary, #ffffff);
+  border: none;
+}
+
+.confirm-dialog-btn-keep:hover {
+  opacity: 0.95;
+}
+
+.confirm-dialog-btn-cancel {
+  background: var(--surface, #ffffff);
+  color: var(--text, #1f2937);
+  border: 1px solid var(--border-strong, #c5d4cf);
+}
+
+.confirm-dialog-btn-cancel:hover {
+  background: var(--green-tint, #e7f4f2);
+}
+
 dialog article {
   max-width: 600px;
   margin: 2rem auto;
@@ -7197,83 +7276,4 @@ tbody td .empty-state .empty-state-actions > a[role='button'].secondary {
   .checkin-answers {
     grid-template-columns: 1fr;
   }
-}
-
-/* --------------------------------------------------------------------------
-   Confirm dialog (js/components/confirmDialog.js), used on many pages
-   -------------------------------------------------------------------------- */
-
-.confirm-dialog {
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-
-.confirm-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.5);
-}
-
-.confirm-dialog-card {
-  max-width: 440px;
-  padding: 1.5rem;
-  background: var(--surface, #ffffff);
-  border-radius: 12px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
-}
-
-.confirm-dialog-title {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  margin: 0 0 0.75rem;
-  color: var(--green, #0f766e);
-}
-
-.confirm-dialog-body {
-  font-size: var(--text-md);
-  margin: 0 0 1.25rem;
-  color: var(--text-secondary, #5b6670);
-  line-height: 1.5;
-}
-
-.confirm-dialog-actions {
-  display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.confirm-dialog-btn {
-  min-height: 48px;
-  padding: 0.75rem 1.25rem;
-  font-size: var(--text-md);
-  font-weight: 600;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: opacity 0.2s;
-}
-
-.confirm-dialog-btn:focus-visible {
-  outline: 2px solid var(--green, #0f766e);
-  outline-offset: 2px;
-}
-
-.confirm-dialog-btn-keep {
-  background: var(--green, #0f766e);
-  color: var(--on-primary, #ffffff);
-  border: none;
-}
-
-.confirm-dialog-btn-keep:hover {
-  opacity: 0.95;
-}
-
-.confirm-dialog-btn-cancel {
-  background: var(--surface, #ffffff);
-  color: var(--text, #1f2937);
-  border: 1px solid var(--border-strong, #c5d4cf);
-}
-
-.confirm-dialog-btn-cancel:hover {
-  background: var(--green-tint, #e7f4f2);
 }
