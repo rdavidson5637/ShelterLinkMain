@@ -5,8 +5,7 @@ rebuild from. Supabase's free project does not give you point-in-time restore.
 This runbook is the restore path.
 
 The database is Postgres. The scripts use `pg_dump` and `psql`. `pg_dump`
-reads one consistent snapshot and includes functions and triggers. That is the
-Postgres equivalent of `mysqldump --single-transaction --routines --triggers`.
+reads one consistent snapshot and includes functions and triggers.
 
 ## Check first
 

@@ -182,8 +182,8 @@ server.js      App entry point
 ## Database
 
 `database/schema.pg.sql` is the authoritative, from-scratch Postgres schema.
-MySQL originals remain in `database/schema.sql` and numbered `NNN_*.sql`
-files for reference. Future incremental changes use `NNN_*.pg.sql` and
+The app does not run on MySQL. `database/schema.sql`, `database/seed.sql` and
+numbered `NNN_*.sql` files without `.pg` are old and never run. Changes use `NNN_*.pg.sql` and
 `npm run migrate`.
 
 The app host must stay running: a daily keep-alive job (`dbKeepAlive`) pings
