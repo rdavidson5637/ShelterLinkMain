@@ -749,6 +749,7 @@ test('GET /api/opportunities/urgent-cover/audience is staff-only and returns agg
   assert.equal(resStaff.statusCode, 200);
   assert.deepEqual(resStaff.body, {
     count: 3,
+    alerts_on: false,
     qualifications: [{ id: 1, name: 'Dog Handling' }],
     targeting: 'qualification_only',
   });
