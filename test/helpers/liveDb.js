@@ -220,9 +220,9 @@ async function runLive({ dbName, pgPort, env = {} }, fn) {
 }
 
 /** Run a *.run.js file in its own process. Skips only where no local Postgres can start. */
-function spawnLiveRun(t, file) {
+function spawnLiveRun(t, file, args = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [file], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [file, ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     child.stdout.on('data', (chunk) => { output += chunk; });
     child.stderr.on('data', (chunk) => { output += chunk; });

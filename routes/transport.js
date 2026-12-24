@@ -19,6 +19,7 @@ const {
 
 const { validateBody, validateQuery, positiveParam } = require('../middleware/validate');
 const { bodies, queries } = require('../validation/bodies');
+const { requireEmailForStaff } = require('../middleware/requireEmail');
 
 const router = express.Router();
 router.param('id', positiveParam('id'));
@@ -43,6 +44,6 @@ router.get('/', isAuthenticated, requireStaff, validateQuery(queries.status), li
 router.post('/', isAuthenticated, requireStaff, auditMutations, validateBody(bodies.transportRun), createRun);
 router.get('/:id', isAuthenticated, getRun);
 router.put('/:id/status', isAuthenticated, requireStaff, auditMutations, validateBody(bodies.transportStatus), updateRunStatus);
-router.post('/:id/chase', isAuthenticated, requireStaff, auditMutations, validateBody(bodies.empty), chaseCover);
+router.post('/:id/chase', isAuthenticated, requireStaff, requireEmailForStaff, auditMutations, validateBody(bodies.empty), chaseCover);
 
 module.exports = router;

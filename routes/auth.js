@@ -19,6 +19,7 @@ const { bodies } = require('../validation/bodies');
 const inviteController = require('../controllers/inviteController');
 const sessionsController = require('../controllers/sessionsController');
 const { isDemoLoginAllowed } = require('../utils/demoMode');
+const { requireEmailForReset } = require('../middleware/requireEmail');
 
 const router = express.Router();
 router.param('token', boundedParam('token', 128));
@@ -98,7 +99,7 @@ router.post(
 );
 
 // Separate limiter so failed logins cannot masquerade as reset-path errors.
-router.post('/forgot-password', forgotAccountLimiter, forgotPasswordLimiter, validateBody(bodies.forgot), authController.forgotPassword);
+router.post('/forgot-password', forgotAccountLimiter, forgotPasswordLimiter, validateBody(bodies.forgot), requireEmailForReset, authController.forgotPassword);
 router.get('/reset-password/:token', resetPasswordLimiter, authController.validateResetToken);
 router.post('/reset-password', resetPasswordLimiter, validateBody(bodies.reset), authController.resetPassword);
 

@@ -155,6 +155,10 @@ async function emailAttendees(req, res) {
       }
     }
 
+    if (!sent) {
+      return res.status(502).json({ error: 'None of the emails went out. Try again later.', sent, failed: failures.length });
+    }
+
     const updated = await ShelterEvent.markEmailed(event.id, sent);
     return res.status(200).json({
       message: `Emailed ${sent} attendee${sent === 1 ? '' : 's'}`,

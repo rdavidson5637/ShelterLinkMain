@@ -122,6 +122,7 @@ const { previewMerge, runMerge } = require('../controllers/volunteerMergeControl
 const { MAX_BYTES: IMPORT_MAX_BYTES } = require('../utils/volunteerCsv');
 const { listEmailPreviews } = require('../controllers/emailPreviewController');
 const { searchStaff } = require('../controllers/staffSearchController');
+const { requireEmailForStaff } = require('../middleware/requireEmail');
 
 const router = express.Router();
 router.param('userId', positiveParam('userId'));
@@ -308,7 +309,7 @@ router.get('/volunteers/:userId/documents', isAuthenticated, adminOnly, listVolu
 
 router.get('/messages/recipients', isAuthenticated, adminOnly, validateQuery(queries.recipients), previewRecipients);
 router.get('/messages', isAuthenticated, adminOnly, listMessages);
-router.post('/messages', isAuthenticated, adminOnly, messageLimiter, validateBody(bodies.bulkMessage), sendBulkMessage);
+router.post('/messages', isAuthenticated, adminOnly, requireEmailForStaff, messageLimiter, validateBody(bodies.bulkMessage), sendBulkMessage);
 
 router.get('/audit-log', isAuthenticated, adminOnly, validateQuery(queries.audit), listAuditLog);
 router.get('/audit-log.csv', isAuthenticated, adminOnly, validateQuery(queries.audit), exportAuditLogCsv);
