@@ -115,6 +115,10 @@ function renderTable() {
 
     const nameTd = document.createElement('td');
     const fullName = `${entry.first_name || ''} ${entry.last_name || ''}`.trim() || 'N/A';
+    checkbox.setAttribute(
+      'aria-label',
+      `Select hours for ${fullName}, ${entry.opportunity_title || 'shift'}, ${formatDateOnly(entry.date || entry.created_at) || 'no date'}`
+    );
     nameTd.textContent = fullName;
 
     const opportunityTd = document.createElement('td');

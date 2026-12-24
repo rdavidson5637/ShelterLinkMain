@@ -7,7 +7,7 @@ const messageEl = document.getElementById('message');
 const submitButton = document.getElementById('submitButton');
 
 function showMessage(text, type = 'info') {
-  const color = type === 'error' ? '#d93025' : type === 'success' ? '#0f9d58' : '#1a73e8';
+  const color = type === 'error' ? '#b3261e' : type === 'success' ? '#0b6b3a' : '#1558b0';
   const p = document.createElement('p');
   p.style.cssText = `color:${color};padding:0.75rem;border-radius:6px;background:${color}18;`;
   p.textContent = text;

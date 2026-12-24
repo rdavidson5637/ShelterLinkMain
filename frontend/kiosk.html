@@ -29,6 +29,13 @@
         color: var(--kiosk-text);
       }
       body.kiosk-body {
+        /* Pico sets its own dark text on headings and labels. */
+        --pico-color: var(--kiosk-text);
+        --pico-h1-color: var(--kiosk-text);
+        --pico-h2-color: var(--kiosk-text);
+        --pico-h3-color: var(--kiosk-text);
+        --pico-muted-color: #c9d6cf;
+        color: var(--kiosk-text);
         min-height: 100vh;
         display: flex;
         flex-direction: column;
