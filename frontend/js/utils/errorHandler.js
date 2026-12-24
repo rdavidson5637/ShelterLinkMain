@@ -77,6 +77,12 @@ async function readErrorMessageFromResponse(res) {
   }
 }
 
+/** The page asks about overlapping shifts itself, so no error toast as well. */
+async function isOverlapWarning(res) {
+  const body = await res.clone().json().catch(() => null);
+  return body?.code === 'shift_overlap';
+}
+
 function showLoadProblem() {
   showBanner({
     id: 'load-problem',
@@ -116,6 +122,7 @@ if (!installed) {
     }
 
     if (shouldToastStatus(status)) {
+      if (status === 409 && (await isOverlapWarning(res))) return res;
       const msg = await readErrorMessageFromResponse(res);
       if (msg) showToast(msg, 'error');
       else showToast(`Request failed (${status}).`, 'error');

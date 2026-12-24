@@ -23,6 +23,7 @@ const {
   toOwnerSafeSwap,
   toVolunteerSafeApplication,
 } = require('../utils/contactPrivacy');
+const { overlapWarning } = require('../utils/shiftOverlap');
 
 /**
  * Claimer status from shelter booking mode: instant + trusted → accepted;
@@ -339,6 +340,13 @@ async function claimSwap(req, res) {
       });
     }
 
+    const overlap = await overlapWarning({
+      userId,
+      opportunityId: swap.opportunity_id,
+      confirmed: req.body?.confirm_overlap,
+    });
+    if (overlap) return res.status(409).json(overlap);
+
     await SwapRequest.publishExpiredWaitlistOffers();
 
     const claimerStatus = await resolveClaimerStatus(userId);
@@ -402,6 +410,13 @@ async function claimSwapByToken(req, res) {
         age_rule: eligibility.age_rule,
       });
     }
+
+    const overlap = await overlapWarning({
+      userId,
+      opportunityId: swap.opportunity_id,
+      confirmed: req.body?.confirm_overlap,
+    });
+    if (overlap) return res.status(409).json(overlap);
 
     const claimerStatus = await resolveClaimerStatus(userId);
     const result = await SwapRequest.claimAtomically(swap.id, userId, {

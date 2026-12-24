@@ -318,7 +318,7 @@ test('volunteer dashboard HTML and JS implement My shifts with one-tap actions a
   assert.ok(nextIdx > 0 && nextIdx < upcomingIdx && upcomingIdx < openIdx && openIdx < moreIdx);
 
   // Reuses existing booking, check-in, check-out, cancel and swap endpoints
-  assert.match(DASH_JS, /apiRequest\('\/applications',\s*\{\s*method:\s*'POST'/s);
+  assert.match(DASH_JS, /requestWithOverlapCheck\('\/applications',\s*\{\s*method:\s*'POST'/s);
   assert.match(DASH_JS, /apiRequest\(`\/applications\/\$\{app\.id\}\/check-in`/);
   assert.match(DASH_JS, /apiRequest\(`\/applications\/\$\{app\.id\}\/check-out`/);
   assert.match(DASH_JS, /apiRequest\(`\/applications\/\$\{appId\}`,\s*\{\s*method:\s*'DELETE'/s);
