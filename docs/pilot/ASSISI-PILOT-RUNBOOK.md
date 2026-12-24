@@ -1,4 +1,108 @@
-# Assisi pilot: demo runbook for a one-week trial
+# Assisi pilot runbook
+
+Two parts. **Part A** is the live pilot, on shelterlink.online with real
+people. It has not started and must not start until every gate below passes or
+Ryan has signed off the exception. **Part B** is the one-week demo trial with
+made-up data, prepared earlier.
+
+ShelterLink is free for shelters. There is no paid version.
+
+# Part A: live pilot
+
+Updated 24 December 2026. Nothing here has been agreed with Assisi. Anything
+in `[square brackets]` is for Ryan to fill in. Keep real names, phone numbers
+and email addresses out of this file: the repo is public. Write them in a
+private note and put only the role here.
+
+## A1. Who is involved
+
+| Role | Who |
+|---|---|
+| Pilot lead | [Ryan to confirm] |
+| Manager at the shelter | [name in private note] |
+| Volunteers taking part | [number, names in private note] |
+| Watches the first live admin login | [name] |
+
+- Start date: [date]
+- End date: [date]
+- What counts as success: [agreed with the shelter]
+- In the trial: [rota, sign-up, hours]
+- Left out of the trial: [for example fostering, urgent cover, email]
+
+## A2. Support route
+
+- How people report a problem: [phone, email or message, and to whom]
+- When someone will answer: [hours]
+- If ShelterLink is down: the shelter uses [paper rota or their current way].
+  Print the week sheet at the start of each week so there is always a copy.
+- Forgotten password: until email is set up, nobody can reset their own. The
+  page says so. [Who they contact]
+
+## A3. Deploying
+
+- Merging to `main` deploys to Railway straight away. Treat a merge as a deploy.
+- Deploys do not run migrations. The start-up log says
+  `[Schema] All migrations applied.` or names the missing ones.
+- After each deploy: Railway says success, `npm run smoke` passes, and the
+  start-up log is read.
+- Do not deploy while a shift is being checked in.
+
+## A4. Rolling back
+
+Every pilot change is one PR with no database change, so undoing it is a
+revert of that PR. Use the Revert button on GitHub, then merge the revert.
+Revert the newest first.
+
+If live is broken and there is no time for that, open the last good deployment
+in Railway and choose Rollback. Then revert the PR as well, or the next merge
+brings the problem back.
+
+| PR | What it did |
+|---|---|
+| #140 | Test with a fixed date |
+| #141 | Dashboard stays open when a panel fails |
+| #142 | Busy is not signed out, limit per person |
+| #143 | Start-up log names missing migrations |
+| #144 | Overlapping shift warning |
+| #145 | Shift list visible on phones |
+| #146 | Phone calendar, contrast and accessibility |
+| #147 | Says so when email is off |
+| later PRs | Backup check, alert states, this runbook, private caching |
+
+## A5. First live admin login
+
+Railway keeps logs for 7 days, so do this within 7 days of the deploy.
+
+1. Open Railway logs for `shelterlink-web`.
+2. Sign in as an admin on live. Stay on Today for a minute, then reload it
+   five times.
+3. Pass: Today stays open, no jump to login, no "Something went wrong" page.
+4. In the logs, look for ` 500 `, `[ErrorHandler]` or `429` at that time.
+5. If a banner says something did not load, note the time and the panel. The
+   log line at that time names the cause.
+6. Write the date and result here: [date, result]
+
+The cause of the 9 December admin loop was never proven. Two causes were fixed
+(#141 and #142). This check is what shows whether live is right.
+
+## A6. Pilot gate
+
+| Gate | Pass means | State on 24 December 2026 |
+|---|---|---|
+| Live matches `main` | Same commit, all migrations recorded, start-up log agrees | [check on the day] |
+| Admin login on live | A5 done and passed | Not yet |
+| Rota on desktop and phone | Add, edit, sign up, accept, cancel, overlap warning | Pass on a local copy |
+| Auth, data, accessibility, speed | Checks pass, or Ryan accepts the exception | Pass on a local copy |
+| Email | A real reset email arrives, or email is left out with Ryan's sign-off | Not yet |
+| Backup | Key set, a backup taken and copied off the server | Not yet |
+| Restore | Drill done on a production dump and written in `docs/BACKUP-RESTORE.md` | Not yet |
+| People | A1 and A2 filled in | Not yet |
+| Changes | Every live change is a merged PR Ryan approved | [check on the day] |
+
+Do not call the pilot ready until every row says pass, or Ryan has written the
+exception next to it.
+
+# Part B: one-week demo trial
 
 Prepared for SL-NEXT-21, 4 December 2026. This is preparation only. No one
 has been contacted, no trial has started, and nothing here has been run
