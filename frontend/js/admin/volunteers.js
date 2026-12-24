@@ -14,6 +14,7 @@ import {
   loadVettingScheme,
   schemeName,
 } from '../utils/vettingScheme.js';
+import { createPasswordLink } from '../components/passwordLinkDialog.js';
 
 const logoutButton = document.getElementById('logoutButton');
 const searchInput = document.getElementById('searchInput');
@@ -228,6 +229,14 @@ function volunteerActions(volunteer, isApproved) {
     menuItems.push({
       label: isApproved ? 'Unapprove' : 'Approve',
       onSelect: () => toggleApproval(volunteer.id, !isApproved),
+    });
+    menuItems.push({
+      label: 'Make password link',
+      onSelect: async () => {
+        const name = `${volunteer.first_name || ''} ${volunteer.last_name || ''}`.trim() || 'this volunteer';
+        const error = await createPasswordLink(volunteer.id, name);
+        if (error) setMessage(error, 'error');
+      },
     });
     menuItems.push({ label: 'Export data', onSelect: () => exportVolunteerData(volunteer.id) });
     menuItems.push({ separator: true });
