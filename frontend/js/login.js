@@ -2,6 +2,7 @@ import { apiRequest } from './config.js';
 import { redirectIfAuthenticated, hasPendingWaivers } from './auth.js';
 import { showFormErrors, clearFormErrors } from './utils/formErrors.js';
 import { clearUserCache, getRegistration } from './pwa.js';
+import { loginFailureMessage } from './utils/apiErrorPolicy.js';
 import { pendingCheckinPath } from './utils/pendingCheckin.js';
 
 const form = document.getElementById('loginForm');
@@ -83,7 +84,7 @@ async function handleLogin(event) {
     } else {
       const errorData = await res.json().catch(() => ({}));
       showFormErrors(form, [
-        { field: 'email', message: errorData.error || 'Invalid email or password.' },
+        { field: 'email', message: loginFailureMessage(res.status, errorData.error) },
       ]);
     }
   } catch (error) {

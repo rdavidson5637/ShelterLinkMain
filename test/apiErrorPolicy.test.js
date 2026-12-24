@@ -37,3 +37,20 @@ test('the 500 page retry button leaves the error page instead of reloading it', 
   assert.match(source, /location\.href = '\/launch'/);
   assert.doesNotMatch(source, /location\.reload\(/);
 });
+
+test('a rate limit or server fault is not treated as signed out', async () => {
+  const { isTemporaryAuthStatus } = await import('../frontend/js/utils/apiErrorPolicy.js');
+  assert.equal(isTemporaryAuthStatus(429), true);
+  assert.equal(isTemporaryAuthStatus(500), true);
+  assert.equal(isTemporaryAuthStatus(503), true);
+  // Real sign-out answers still count as signed out.
+  assert.equal(isTemporaryAuthStatus(401), false);
+  assert.equal(isTemporaryAuthStatus(403), false);
+});
+
+test('login says why it failed instead of blaming the password', async () => {
+  const { loginFailureMessage } = await import('../frontend/js/utils/apiErrorPolicy.js');
+  assert.match(loginFailureMessage(429), /Wait 15 minutes/);
+  assert.match(loginFailureMessage(500, 'Internal server error'), /could not sign you in/);
+  assert.equal(loginFailureMessage(401, 'Invalid credentials'), 'Invalid credentials');
+});

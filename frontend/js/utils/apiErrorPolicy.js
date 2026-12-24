@@ -23,3 +23,16 @@ export function shouldRedirectStatus(status, message) {
 export function shouldShowLoadProblem(status) {
   return Number(status) >= 500 && Number(status) < 600 && Number(status) !== 503;
 }
+
+/** Statuses that do not tell us whether the person is signed in. */
+export function isTemporaryAuthStatus(status) {
+  const code = Number(status);
+  return code === 429 || (code >= 500 && code < 600);
+}
+
+/** What the login form says when sign-in fails, by status. */
+export function loginFailureMessage(status, serverMessage) {
+  if (Number(status) === 429) return 'Too many attempts. Wait 15 minutes, then try again.';
+  if (Number(status) >= 500) return 'ShelterLink could not sign you in just now. Try again in a minute.';
+  return serverMessage || 'Invalid email or password.';
+}

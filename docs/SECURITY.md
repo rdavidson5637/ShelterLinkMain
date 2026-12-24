@@ -36,7 +36,7 @@ This document summarizes the core backend security controls implemented in Shelt
   - `loginAccountLimiter`: 5 failed login attempts per 15 minutes for one email, on `POST /api/auth/login` and kiosk unlock. Successful logins are not counted.
   - `loginLimiter`: 15 failed login attempts per 15 minutes per IP on the same routes.
   - `forgotAccountLimiter`: 5 password-reset requests per 15 minutes for one email, then the existing per-IP forgot-password limit.
-  - `apiLimiter`: 300 requests per 15 minutes per IP across `/api` routes.
+  - `apiLimiter`: across `/api` routes, 300 requests per 15 minutes per IP when signed out, and 1500 per 15 minutes per person when signed in.
 - In production, counters live in Postgres (`rate_limit_hits`) so multiple app replicas share one budget. Set `RATE_LIMIT_STORE=postgres` to enable that on a non-production host, or `RATE_LIMIT_STORE=memory` as an emergency override. Store errors fail open so a database blip does not block the site.
 - The account limit is what stops guessing one password from many addresses. The IP limits are the ones the running app enforces.
 
