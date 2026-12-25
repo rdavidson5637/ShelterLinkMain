@@ -1122,6 +1122,12 @@ form label {
   gap: 1rem;
 }
 
+/* A tick box beside long text in a flex row gets squashed to a sliver. */
+input[type='checkbox'],
+input[type='radio'] {
+  flex-shrink: 0;
+}
+
 /* Without this, one wide child (a table, a long select) stretches the whole
    form past the edge of a phone. */
 .form-grid > *,
@@ -1951,6 +1957,10 @@ small,
     flex-direction: column;
     gap: 0.65rem;
     align-items: flex-start;
+  }
+
+  .auth-links-dot {
+    display: none;
   }
 
   .auth-links a {

@@ -164,10 +164,10 @@ async function handleRegister(event) {
     });
 
     if (res.status === 201) {
-      showMessage('Registration successful! Redirecting to login...', 'success');
+      showMessage('Account created. Taking you to sign in.', 'success');
       form.reset();
       setTimeout(() => {
-        window.location.href = '/login.html';
+        window.location.href = '/login.html?registered=1';
       }, 2000);
     } else if (res.status === 404 && shelterSlug) {
       markShelterMissing();
