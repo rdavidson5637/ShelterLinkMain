@@ -53,7 +53,6 @@
         font-size: var(--text-sm);
       }
       .browse-eligibility-toggle input {
-        width: auto;
         margin: 0;
       }
 
@@ -157,6 +156,10 @@
               autocomplete="off"
             />
           </label>
+        </div>
+        <details class="browse-more-filters" id="moreFilters">
+        <summary>More filters</summary>
+        <div class="grid">
           <label for="filter_from">
             From
             <input type="date" id="filter_from" name="from" />
@@ -185,6 +188,7 @@
           <input type="checkbox" id="filter_show_ineligible" name="show_ineligible" />
           Show shifts I am not eligible for
         </label>
+        </details>
         <div class="clear-filters-wrap" id="clearFiltersWrap" style="display: none;">
           <button type="button" id="clearFiltersButton" class="secondary button-secondary">Clear all filters</button>
         </div>

@@ -327,3 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   loadDemoHints().catch(() => {});
 });
+
+if (new URLSearchParams(window.location.search).get('registered') === '1') {
+  showMessage('Your account is ready. Sign in, then fill in your profile so staff can approve you.', 'success');
+}
