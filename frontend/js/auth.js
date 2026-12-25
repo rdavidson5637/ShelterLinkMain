@@ -1,6 +1,6 @@
 import { apiRequest } from './config.js';
 import { isAdminRole, isStaffOrAdminRole } from './utils/roles.js';
-import { getRegistration, clearUserCache } from './pwa.js';
+import { clearUserCache } from './pwa.js';
 import { isTemporaryAuthStatus } from './utils/apiErrorPolicy.js';
 import { showBanner } from './components/statusBanner.js';
 
@@ -42,7 +42,9 @@ export async function checkAuth() {
 
 async function unsubscribePushBestEffort() {
   try {
-    const reg = await getRegistration();
+    // Ask for the registration that exists now. navigator.serviceWorker.ready
+    // waits for one to appear, which held logout up for 3 seconds.
+    const reg = await navigator.serviceWorker?.getRegistration('/');
     const subscription = await reg?.pushManager?.getSubscription();
     if (!subscription) return;
     await apiRequest('/push/unsubscribe', {
@@ -66,22 +68,40 @@ async function endClientSession() {
   } catch (_) {}
 }
 
+/** True only when the server confirms. 401 means there was no session left to end. */
+async function endServerSession(endpoint) {
+  try {
+    const res = await apiRequest(endpoint, { method: 'POST', keepalive: true });
+    return res.ok || res.status === 401;
+  } catch (_) {
+    return false;
+  }
+}
+
+function showStillSignedIn(retry) {
+  showBanner({
+    id: 'logout-failed',
+    message: 'You are still signed in. ShelterLink could not log you out. Check your connection and try again before you leave this device.',
+    actionLabel: 'Try again',
+    tone: 'warning',
+    onAction: retry,
+  });
+}
+
 export async function logout() {
   await endClientSession();
-  try {
-    await apiRequest('/auth/logout', { method: 'POST' });
-  } catch (_) {
-    // ignore network errors; proceed with client-side cleanup
+  if (!(await endServerSession('/auth/logout'))) {
+    showStillSignedIn(logout);
+    return;
   }
   window.location.href = '/index.html';
 }
 
 export async function logoutEverywhere() {
   await endClientSession();
-  try {
-    await apiRequest('/auth/logout-all', { method: 'POST' });
-  } catch (_) {
-    // The local session is already cleared. Other devices end when this call succeeds.
+  if (!(await endServerSession('/auth/logout-all'))) {
+    showStillSignedIn(logoutEverywhere);
+    return;
   }
   window.location.href = '/login.html';
 }

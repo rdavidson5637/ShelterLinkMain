@@ -682,6 +682,13 @@ async function init() {
   loadClosedDays();
   const urlFilters = getFiltersFromUrl();
   setFormFromFilters(urlFilters);
+  // On a phone the filters filled the whole first screen. Keep them folded
+  // there, unless one is in use.
+  const moreFilters = document.getElementById('moreFilters');
+  if (moreFilters) {
+    moreFilters.open = window.matchMedia('(min-width: 769px)').matches
+      || hasActiveFilters({ ...urlFilters, q: '' });
+  }
 
   try {
     const [profileRes, appRes, qualsRes, opportunities] = await Promise.all([
