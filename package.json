@@ -29,7 +29,8 @@
     "icons": "node scripts/generate-icons.js",
     "pwa:check": "node scripts/pwa-check.js",
     "check-prod": "node scripts/check-production.js",
-    "postinstall": "node scripts/ensure-vendor.js"
+    "postinstall": "node scripts/ensure-vendor.js",
+    "pwa:heads": "node scripts/add-head-tags.js --check"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -53,6 +54,7 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.10",
+    "playwright": "^1.65.2",
     "sharp": "^0.35.5"
   },
   "overrides": {
