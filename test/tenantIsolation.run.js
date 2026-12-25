@@ -614,6 +614,7 @@ function cases(feedbackToken) {
     deny('POST', '/api/hours', { opportunityId: 1, date: '2020-01-01', hours: 1 }),
     deny('GET', '/api/admin/volunteers/2'),
     deny('GET', '/api/admin/volunteers/2/reliability'),
+    deny('POST', '/api/admin/volunteers/2/password-link', {}),
     deny('GET', '/api/admin/volunteers/2/milestones'),
     deny('POST', '/api/admin/volunteers/2/milestones/anniversary_1y/email', {}),
     deny('GET', '/api/admin/volunteers/2/staff-notes'),
