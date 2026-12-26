@@ -1,6 +1,7 @@
 'use strict';
 
 const { pool } = require('../config/database');
+const { SHELTER_NOW_SQL } = require('../utils/shelterTime');
 
 const TAG_OVERLAP_WEIGHT = 10;
 const AVAILABILITY_MATCH_WEIGHT = 5;
@@ -261,7 +262,7 @@ async function findRecommendedForUser(userId, limit = 5) {
       GROUP BY ot.opportunity_id
     ) overlap ON overlap.opportunity_id = o.opportunity_id
     WHERE o.status = 'open'
-      AND o.start_date > NOW()
+      AND o.start_date > ${SHELTER_NOW_SQL}
       AND (
         COALESCE(overlap.tag_overlap, 0) > 0
         OR LOWER(TRIM(vp.availability)) = 'flexible'

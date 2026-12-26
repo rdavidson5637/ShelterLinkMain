@@ -1,3 +1,4 @@
+import { formatStamp } from '../utils/dateFormat.js';
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { emptyStateHtml } from '../utils/emptyStates.js';
@@ -42,16 +43,7 @@ function setMessage(text) {
 }
 
 function formatWhen(value) {
-  if (!value) return 'Never';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return 'Never';
-  return d.toLocaleString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatStamp(value) || 'Never';
 }
 
 function gapText(row) {

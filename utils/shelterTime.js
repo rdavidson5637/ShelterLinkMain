@@ -114,7 +114,66 @@ function formatShelterTime(value) {
   return `${pad2(parts.hour)}:${pad2(parts.minute)}`;
 }
 
+/** How far TIMEZONE is ahead of UTC at one instant, in milliseconds. */
+function offsetMs(instantMs) {
+  const p = partsMap(new Date(instantMs));
+  const wallAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return wallAsUtc - Math.floor(instantMs / 1000) * 1000;
+}
+
+/**
+ * The real moment a stored shift time means.
+ *
+ * Shift times are saved as the shelter's wall clock with no zone
+ * ('2027-07-10 09:00:00'). `new Date()` reads that in the server's zone, and
+ * the server runs in UTC, so in British Summer Time it lands an hour late.
+ * Compare shift times with "now" through this instead.
+ *
+ * Text that carries a zone, and Date objects, are already exact. Not for
+ * columns the server stamps itself (checked_in_at and similar): those are UTC.
+ */
+function shiftInstant(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  const raw = String(value).trim();
+  const parts = splitNaive(raw);
+  if (!parts || /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const exact = new Date(raw);
+    return Number.isNaN(exact.getTime()) ? null : exact;
+  }
+  const wallAsUtc = Date.UTC(
+    parts.year, parts.month - 1, parts.day, parts.hour || 0, parts.minute || 0, parts.second
+  );
+  if (Number.isNaN(wallAsUtc)) return null;
+  // The second pass settles times close to a clock change.
+  const guess = wallAsUtc - offsetMs(wallAsUtc);
+  return new Date(wallAsUtc - offsetMs(guess));
+}
+
+/**
+ * Whether check-in is open: from one hour before the shift until the end of
+ * that day at the shelter. wholeDay opens it from the start of the day.
+ */
+function isCheckInOpen(shiftStart, now = new Date(), { wholeDay = false } = {}) {
+  const start = shiftInstant(shiftStart);
+  if (!start) return false;
+  if (todayIso(now) !== todayIso(start)) {
+    // A shift just after midnight opens late the evening before.
+    return !wholeDay && now < start && start.getTime() - now.getTime() <= 60 * 60 * 1000;
+  }
+  return wholeDay || now.getTime() >= start.getTime() - 60 * 60 * 1000;
+}
+
+if (!/^[A-Za-z0-9_+\-/]+$/.test(TIMEZONE)) {
+  throw new Error('SHELTER_TIMEZONE is not a valid timezone name');
+}
+/** SQL for "now" on the shelter's clock, to compare with stored shift times. */
+const SHELTER_NOW_SQL = `(CURRENT_TIMESTAMP AT TIME ZONE '${TIMEZONE}')`;
+
 module.exports = {
+  shiftInstant,
+  isCheckInOpen,
+  SHELTER_NOW_SQL,
   TIMEZONE,
   todayIso,
   calendarDay,

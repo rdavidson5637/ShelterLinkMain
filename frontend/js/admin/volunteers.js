@@ -1,3 +1,4 @@
+import { formatStamp } from '../utils/dateFormat.js';
 import { apiRequest, API_URL } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, isAdminRole, applyRoleVisibility} from '../auth.js';
 import { createStatusBadge } from '../components/statusBadge.js';
@@ -800,10 +801,10 @@ async function viewProfile(userId) {
           ? `<ul class="staff-notes-list" style="list-style:none; padding:0; margin:0.75rem 0 0; display:grid; gap:0.75rem;">
               ${notes
                 .map((note) => {
-                  const when = String(note.created_at || '').replace('T', ' ').slice(0, 16);
+                  const when = formatStamp(note.created_at);
                   const edited =
                     note.edited && note.updated_at
-                      ? ` · edited ${escapeHtml(String(note.updated_at).replace('T', ' ').slice(0, 16))}${
+                      ? ` · edited ${escapeHtml(formatStamp(note.updated_at))}${
                           note.updated_by?.name
                             ? ` by ${escapeHtml(note.updated_by.name)}`
                             : ''

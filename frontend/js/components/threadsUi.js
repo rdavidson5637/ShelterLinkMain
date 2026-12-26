@@ -2,6 +2,7 @@
  * Shared threaded messaging UI helpers for volunteer + admin pages.
  */
 
+import { formatStamp, parseStamp } from '../utils/dateFormat.js';
 import { apiRequest } from '../config.js';
 
 export function setStatus(el, text, tone = 'neutral') {
@@ -21,10 +22,7 @@ export function escapeHtml(text) {
 }
 
 export function formatWhen(value) {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString();
+  return formatStamp(value);
 }
 
 export function contextLabel(thread) {
@@ -135,8 +133,8 @@ export function createThreadsController({
     if (!msg || msg.deleted_at) return false;
     if (isAdmin) return true;
     if (Number(msg.user_id) !== Number(currentUserId)) return false;
-    const created = new Date(msg.created_at).getTime();
-    return Number.isFinite(created) && Date.now() - created <= 15 * 60 * 1000;
+    const created = parseStamp(msg.created_at);
+    return Boolean(created) && Date.now() - created.getTime() <= 15 * 60 * 1000;
   }
 
   function renderMessages() {

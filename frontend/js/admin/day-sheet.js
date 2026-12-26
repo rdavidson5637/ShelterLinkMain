@@ -1,6 +1,6 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
-import { formatShiftWhen, toIsoDateLocal } from '../utils/dateFormat.js';
+import { formatShiftWhen, formatStamp, toIsoDateLocal } from '../utils/dateFormat.js';
 import { ADD_SHIFT_HREF, emptyStateHtml } from '../utils/emptyStates.js';
 
 const sheetDateInput = document.getElementById('sheetDate');
@@ -71,14 +71,7 @@ function renderShift(opp) {
 
   const shiftNotes = (opp.shift_notes || [])
     .map((n) => {
-      const when = n.created_at
-        ? new Date(n.created_at).toLocaleString('en-GB', {
-            day: 'numeric',
-            month: 'short',
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : '';
+      const when = formatStamp(n.created_at);
       return `<li><strong>${escapeHtml(n.author_name || 'Staff')}</strong>${
         when ? ` · ${escapeHtml(when)}` : ''
       }: ${escapeHtml(n.body)}</li>`;

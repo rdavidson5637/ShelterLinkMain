@@ -1,6 +1,6 @@
 import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, logout } from '../auth.js';
-import { formatShiftWhen, formatTimeLabel, parseShiftDate } from '../utils/dateFormat.js';
+import { formatShiftWhen, formatTimeLabel, parseStamp } from '../utils/dateFormat.js';
 import {
   UNDO_CANCEL_WINDOW_MS,
   buildConfirmationCopy,
@@ -956,7 +956,7 @@ function renderNextShift(next) {
   nextShiftDetailsEl.append(title, when, location);
 
   if (actions.checkedIn && next.checked_in_at) {
-    const checkedDate = parseShiftDate(next.checked_in_at);
+    const checkedDate = parseStamp(next.checked_in_at);
     const note = document.createElement('p');
     note.className = 'my-shift-note';
     note.textContent = checkedDate
@@ -964,7 +964,7 @@ function renderNextShift(next) {
       : 'Checked in.';
     nextShiftDetailsEl.appendChild(note);
   } else if (actions.checkedOut) {
-    const outDate = parseShiftDate(next.checked_out_at);
+    const outDate = parseStamp(next.checked_out_at);
     const note = document.createElement('p');
     note.className = 'my-shift-note';
     note.textContent = outDate

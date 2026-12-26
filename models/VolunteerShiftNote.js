@@ -7,6 +7,7 @@
  */
 
 const { pool } = require('../config/database');
+const { SHELTER_NOW_SQL } = require('../utils/shelterTime');
 const { currentShelterId } = require('../utils/shelterContext');
 
 const TABLE = 'volunteer_shift_notes';
@@ -70,12 +71,12 @@ function eligibilitySql(aliasA = 'a', aliasO = 'o') {
       OR ${aliasA}.checked_out_at IS NOT NULL
       OR (
         ${aliasO}.end_date IS NOT NULL
-        AND ${aliasO}.end_date <= CURRENT_TIMESTAMP
+        AND ${aliasO}.end_date <= ${SHELTER_NOW_SQL}
       )
       OR (
         ${aliasO}.end_date IS NULL
         AND ${aliasO}.start_date IS NOT NULL
-        AND ${aliasO}.start_date <= CURRENT_TIMESTAMP
+        AND ${aliasO}.start_date <= ${SHELTER_NOW_SQL}
       )
     )
   `;
@@ -259,8 +260,8 @@ async function listEligibleForUser(userId) {
         AND (
           a.checked_in_at IS NOT NULL
           OR a.checked_out_at IS NOT NULL
-          OR (o.end_date IS NOT NULL AND o.end_date <= CURRENT_TIMESTAMP)
-          OR (o.end_date IS NULL AND o.start_date IS NOT NULL AND o.start_date <= CURRENT_TIMESTAMP)
+          OR (o.end_date IS NOT NULL AND o.end_date <= ${SHELTER_NOW_SQL})
+          OR (o.end_date IS NULL AND o.start_date IS NOT NULL AND o.start_date <= ${SHELTER_NOW_SQL})
         )
       ORDER BY o.start_date DESC, a.application_id DESC
       LIMIT 50

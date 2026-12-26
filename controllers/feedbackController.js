@@ -8,6 +8,7 @@ const {
 } = require('../utils/feedbackToken');
 const { averageRating, averagesByOpportunity } = require('../utils/feedbackMath');
 const { sendFeedbackConcernAlert } = require('../utils/emailService');
+const { shiftInstant } = require('../utils/shelterTime');
 const { isStaffOrAdmin } = require('../middleware/auth');
 const { currentShelterId, isBypass, runWithoutShelter } = require('../utils/shelterContext');
 
@@ -211,10 +212,8 @@ async function getFeedbackLinkForApplication(req, res) {
       return res.status(400).json({ error: 'Feedback is only available for accepted shifts' });
     }
 
-    const start = application.opportunity_start_date
-      ? new Date(application.opportunity_start_date)
-      : null;
-    if (!start || Number.isNaN(start.getTime()) || start >= new Date()) {
+    const start = shiftInstant(application.opportunity_start_date);
+    if (!start || start >= new Date()) {
       return res.status(400).json({ error: 'Feedback is only available after the shift date' });
     }
 

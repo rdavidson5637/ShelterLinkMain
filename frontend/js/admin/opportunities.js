@@ -1,7 +1,7 @@
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility} from '../auth.js';
 import { renderTagChips, getSelectedTagIds, setSelectedTagIds } from '../components/tagChips.js';
-import { formatShiftWhen, splitDateTime, combineDateTime } from '../utils/dateFormat.js';
+import { formatShiftWhen, formatStamp, splitDateTime, combineDateTime } from '../utils/dateFormat.js';
 import { createStatusBadge } from '../components/statusBadge.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { shiftsEmptyStateHtml } from '../utils/emptyStates.js';
@@ -152,18 +152,6 @@ function populateEditForm(opportunity) {
   loadVolunteerShiftNotes(opportunity.id);
 }
 
-function formatNoteWhen(value) {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 16);
-  return d.toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function renderShiftNotes(notes = []) {
   if (!shiftNotesList) return;
   if (!notes.length) {
@@ -172,7 +160,7 @@ function renderShiftNotes(notes = []) {
   }
   shiftNotesList.innerHTML = notes
     .map((n) => {
-      const when = formatNoteWhen(n.created_at);
+      const when = formatStamp(n.created_at);
       const canDelete = currentUserRole === 'admin';
       return `<article class="strip">
         <p style="margin:0;"><strong>${escapeHtml(n.author_name || 'Staff')}</strong>${
@@ -224,7 +212,7 @@ function renderVolunteerShiftNotes(notes = []) {
   }
   volunteerShiftNotesList.innerHTML = notes
     .map((n) => {
-      const when = formatNoteWhen(n.created_at);
+      const when = formatStamp(n.created_at);
       return `<article class="strip">
         <p style="margin:0;"><strong>${escapeHtml(n.volunteer_name || 'Volunteer')}</strong>${
           when ? ` · ${escapeHtml(when)}` : ''

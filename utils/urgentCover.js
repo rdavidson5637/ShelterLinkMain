@@ -13,6 +13,7 @@
  */
 
 const Qualification = require('../models/Qualification');
+const { shiftInstant } = require('./shelterTime');
 
 function toDateOnly(value) {
   if (!value) return null;
@@ -63,7 +64,7 @@ function isUpcomingShift(opportunity, now = new Date()) {
   if (!opportunity) return false;
   const end = opportunity.end_date || opportunity.start_date;
   if (!end) return true;
-  const endDate = parseDate(end);
+  const endDate = shiftInstant(end);
   if (!endDate) return true;
   return endDate.getTime() >= now.getTime() - 60 * 60 * 1000;
 }

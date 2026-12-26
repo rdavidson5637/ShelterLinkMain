@@ -68,6 +68,31 @@ export function parseShiftDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * A time the server stamped itself (created_at, checked_in_at and so on).
+ * Those are saved in UTC with no zone, unlike shift times, which are the
+ * shelter's wall clock. Reading one as a shift time shows it an hour early
+ * in British Summer Time.
+ */
+export function parseStamp(value) {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  // Postgres can shorten a zone to '+00', which Date does not read.
+  const raw = String(value).trim().replace(' ', 'T').replace(/(T\S*[+-]\d{2})$/, '$1:00');
+  const zoned = /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const date = new Date(zoned || !raw.includes('T') ? raw : `${raw}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** A server stamp on the reader's clock, e.g. "10 Jul, 09:55". */
+export function formatStamp(value, now = new Date()) {
+  const date = parseStamp(value);
+  if (!date) return '';
+  const opts = { day: 'numeric', month: 'short' };
+  if (date.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+  return `${date.toLocaleDateString('en-GB', opts)}, ${formatTimeLabel(date)}`;
+}
+
 /** "Today", "Tomorrow", "Sat 15 Aug", or "Sat 15 Aug 2027" across a year boundary. */
 export function formatDayLabel(date, now = new Date()) {
   const dayDiff = Math.round(

@@ -2,6 +2,7 @@
 
 const { pool } = require('../config/database');
 const { sendWeeklyDigest } = require('../utils/emailService');
+const { formatShelterDate, formatShelterTime } = require('../utils/shelterTime');
 const { recordJobRun } = require('../utils/jobLog');
 const { skipJobIfEmailUnconfigured } = require('../utils/emailConfig');
 
@@ -29,10 +30,8 @@ function isoWeekKey(date) {
 }
 
 function formatWhen(value) {
-  if (!value) return 'TBA';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 16);
-  return d.toLocaleString();
+  const time = formatShelterTime(value);
+  return time ? `${formatShelterDate(value)}, ${time}` : formatShelterDate(value);
 }
 
 async function hasDigestForUserThisWeek(userId, weekKey) {

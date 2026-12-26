@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { shiftInstant } = require('../utils/shelterTime');
 const { pool } = require('../config/database');
 
 const TABLE = 'opportunities';
@@ -635,8 +636,8 @@ function isUpcoming(opportunity, now = new Date()) {
   if (!opportunity) return false;
   const end = opportunity.end_date || opportunity.start_date;
   if (!end) return true;
-  const endDate = new Date(end);
-  if (Number.isNaN(endDate.getTime())) return true;
+  const endDate = shiftInstant(end);
+  if (!endDate) return true;
   return endDate.getTime() >= now.getTime() - 60 * 60 * 1000;
 }
 

@@ -1,3 +1,4 @@
+import { formatStamp } from '../utils/dateFormat.js';
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout } from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
@@ -71,7 +72,7 @@ async function loadHistory() {
     historyTableBody.innerHTML = '';
     rows.forEach((row) => {
       const tr = document.createElement('tr');
-      const when = row.created_at ? new Date(row.created_at).toLocaleString() : '';
+      const when = formatStamp(row.created_at);
       const admin = `${row.first_name || ''} ${row.last_name || ''}`.trim() || row.admin_email || 'Admin';
       tr.innerHTML = `
         <td>${escapeHtml(when)}</td>

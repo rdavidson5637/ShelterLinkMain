@@ -4,6 +4,7 @@
  * Modal text ≥ 16px, buttons ≥ 48px, labelled actions (no icon-only controls).
  */
 
+import { formatStamp } from '../utils/dateFormat.js';
 import { trapTabKey } from '../utils/focusTrap.js';
 
 const PROFILE_URL = '/pages/volunteer/complete-profile.html';
@@ -239,14 +240,7 @@ export function showOpportunityModal(opportunity, options = {}) {
   if (shiftNotes.length) {
     notesBody.innerHTML = shiftNotes
       .map((n) => {
-        const when = n.created_at
-          ? new Date(n.created_at).toLocaleString('en-GB', {
-              day: 'numeric',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          : '';
+        const when = formatStamp(n.created_at);
         return `<div class="opportunity-modal-note"><p><strong>${escapeHtml(
           n.author_name || 'Staff'
         )}</strong>${when ? ` · ${escapeHtml(when)}` : ''}</p><p>${escapeHtml(

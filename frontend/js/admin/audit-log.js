@@ -1,6 +1,6 @@
 import { API_URL, apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isAdminRole } from '../auth.js';
-import { formatShiftWhen } from '../utils/dateFormat.js';
+import { formatStamp } from '../utils/dateFormat.js';
 
 const PAGE_SIZE = 50;
 
@@ -33,8 +33,7 @@ function setMessage(text, tone = 'neutral') {
 }
 
 function formatWhen(value) {
-  if (!value) return '—';
-  return formatShiftWhen(value);
+  return formatStamp(value) || '—';
 }
 
 function actorLabel(row) {

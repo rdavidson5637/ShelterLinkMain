@@ -208,7 +208,7 @@ test('fetchHoursReport counts approved hours only, dated within the month', asyn
   assert.deepEqual(starterCall.params, [MONTH.startDate, MONTH.endDate]);
   // No-shows: booked places on shifts in the month that have started.
   assert.match(attendanceCall.sql, /a\.status IN \('accepted', 'approved'\)/);
-  assert.match(attendanceCall.sql, /o\.start_date <= CURRENT_TIMESTAMP/);
+  assert.match(attendanceCall.sql, /o\.start_date <= \(CURRENT_TIMESTAMP AT TIME ZONE 'Europe\/London'\)/);
   assert.deepEqual(attendanceCall.params, [MONTH.startDate, MONTH.endDate]);
   // No names or contact details are read.
   for (const call of mock.calls) {
