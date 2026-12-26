@@ -3,7 +3,7 @@
 const Qualification = require('../models/Qualification');
 const { recordJobRun, claimJobRun } = require('../utils/jobLog');
 const { formatShelterDate } = require('../utils/shelterTime');
-const { isEmailConfigured } = require('../utils/emailConfig');
+const { isEmailConfigured, noteEmailOff } = require('../utils/emailConfig');
 const { notifyTrainingRefresher } = require('../utils/notify');
 const { rowInQuietHours } = require('../utils/quietHours');
 
@@ -17,7 +17,7 @@ const WARN_DAYS = 14;
  */
 async function runTrainingRefreshers(now = new Date()) {
   if (!isEmailConfigured()) {
-    console.warn(`[Job:${JOB_NAME}] email not configured: sending push only`);
+    noteEmailOff(JOB_NAME, 'email not configured: sending push only');
   }
 
   const due = await Qualification.findNeedingTrainingRefresher(now);

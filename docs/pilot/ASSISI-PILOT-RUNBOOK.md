@@ -77,7 +77,9 @@ Railway keeps logs for 7 days, so do this within 7 days of the deploy.
 2. Sign in as an admin on live. Stay on Today for a minute, then reload it
    five times.
 3. Pass: Today stays open, no jump to login, no "Something went wrong" page.
-4. In the logs, look for ` 500 `, `[ErrorHandler]` or `429` at that time.
+4. In the logs, filter by level `error`. A failed request writes a
+   `[Request] 500` line naming the route, and the line above it with the same
+   `requestId` names the cause.
 5. If a banner says something did not load, note the time and the panel. The
    log line at that time names the cause.
 6. Write the date and result here: [date, result]
