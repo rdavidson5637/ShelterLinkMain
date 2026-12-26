@@ -3,7 +3,7 @@
 const Application = require('../models/Application');
 const { recordJobRun, claimJobRun } = require('../utils/jobLog');
 const { formatShelterDate, formatShelterTime, nowLocalSql } = require('../utils/shelterTime');
-const { isEmailConfigured } = require('../utils/emailConfig');
+const { isEmailConfigured, noteEmailOff } = require('../utils/emailConfig');
 const { notifyShiftReminder } = require('../utils/notify');
 const { rowInQuietHours } = require('../utils/quietHours');
 
@@ -16,7 +16,7 @@ const JOB_NAME = 'shiftReminders';
  */
 async function runShiftReminders(now = new Date()) {
   // Push still works without email, so only the email part is skipped here.
-  if (!isEmailConfigured()) console.warn(`[Job:${JOB_NAME}] email not configured: sending push only`);
+  if (!isEmailConfigured()) noteEmailOff(JOB_NAME, 'email not configured: sending push only');
   const due = await Application.findAcceptedNeedingReminder(now);
   let sent = 0;
   let failed = 0;
