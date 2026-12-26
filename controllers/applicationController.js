@@ -388,6 +388,9 @@ async function updateApplicationStatus(req, res) {
       if (Number.isFinite(maxVolunteers) && maxVolunteers > 0) {
         const currentApprovedCount = await Opportunity.getCurrentCapacity(existingApplication.opportunity_id);
         if (currentApprovedCount >= maxVolunteers) {
+          // Accept pressed twice: the first press took the place being counted.
+          const latest = await Application.findById(id);
+          if (isAcceptedStatus(latest?.status)) return res.status(200).json(latest);
           return res.status(400).json({ error: 'This opportunity is at full capacity' });
         }
       }
