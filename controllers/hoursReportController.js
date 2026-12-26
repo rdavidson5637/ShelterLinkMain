@@ -32,7 +32,7 @@
 
 const { pool } = require('../config/database');
 const { convertToCSV } = require('../utils/csvExport');
-const { todayIso } = require('../utils/shelterTime');
+const { todayIso, SHELTER_NOW_SQL } = require('../utils/shelterTime');
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const NO_AREA = 'No area set';
@@ -303,7 +303,7 @@ async function fetchHoursReport(range) {
       WHERE a.status IN ('accepted', 'approved')
         AND o.start_date >= ?::date
         AND o.start_date < ?::date + INTERVAL '1 day'
-        AND o.start_date <= CURRENT_TIMESTAMP
+        AND o.start_date <= ${SHELTER_NOW_SQL}
     `,
     [range.startDate, range.endDate]
   );

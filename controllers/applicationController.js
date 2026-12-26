@@ -28,6 +28,7 @@ const waitlistOffers = require('../utils/waitlistOffers');
 const { isStaffOrAdmin } = require('../middleware/auth');
 const { isTestOrE2EOpportunity } = require('../utils/testOpportunityGuard');
 const { markClosedShifts } = require('./closureController');
+const { isCheckInOpen, shiftInstant, todayIso } = require('../utils/shelterTime');
 const { isDemoMode } = require('../utils/demoMode');
 const { overlapWarning } = require('../utils/shiftOverlap');
 
@@ -568,10 +569,8 @@ async function markApplicationNoShow(req, res) {
     if (!start) {
       return res.status(400).json({ error: 'Opportunity date is missing' });
     }
-    const startDate = new Date(start);
-    const endOfStartDay = new Date(startDate);
-    endOfStartDay.setHours(23, 59, 59, 999);
-    if (Number.isNaN(startDate.getTime()) || endOfStartDay >= new Date()) {
+    const startsAt = shiftInstant(start);
+    if (!startsAt || todayIso(startsAt) >= todayIso()) {
       return res.status(400).json({ error: 'No-show can only be marked for past opportunities' });
     }
 
@@ -672,17 +671,7 @@ async function markNoShowContacted(req, res) {
 }
 
 function isWithinCheckInWindow(opportunityStart, now = new Date()) {
-  const start = new Date(opportunityStart);
-  if (Number.isNaN(start.getTime())) return false;
-  const endOfDay = new Date(start);
-  endOfDay.setHours(23, 59, 59, 999);
-  if (isDemoMode()) {
-    const startOfDay = new Date(start);
-    startOfDay.setHours(0, 0, 0, 0);
-    return now >= startOfDay && now <= endOfDay;
-  }
-  const windowStart = new Date(start.getTime() - 60 * 60 * 1000);
-  return now >= windowStart && now <= endOfDay;
+  return isCheckInOpen(opportunityStart, now, { wholeDay: isDemoMode() });
 }
 
 async function checkInApplication(req, res) {

@@ -2,16 +2,15 @@
 
 const Tag = require('../models/Tag');
 const { sendOpportunityMatchDigest } = require('../utils/emailService');
+const { formatShelterDate, formatShelterTime } = require('../utils/shelterTime');
 const { recordJobRun } = require('../utils/jobLog');
 const { skipJobIfEmailUnconfigured } = require('../utils/emailConfig');
 
 const JOB_NAME = 'opportunityMatchDigest';
 
 function formatDate(value) {
-  if (!value) return 'TBA';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 16);
-  return d.toLocaleString();
+  const time = formatShelterTime(value);
+  return time ? `${formatShelterDate(value)}, ${time}` : formatShelterDate(value);
 }
 
 /**

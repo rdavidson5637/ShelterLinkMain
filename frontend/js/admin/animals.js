@@ -1,3 +1,4 @@
+import { formatStamp } from '../utils/dateFormat.js';
 import { apiRequest } from '../config.js';
 import { requireAuth, checkAuth, logout, isStaffOrAdminRole, applyRoleVisibility } from '../auth.js';
 import { showFormErrors, clearFormErrors } from '../utils/formErrors.js';
@@ -174,7 +175,7 @@ async function loadActivity(animal) {
         [row.first_name, row.last_name].filter(Boolean).join(' ') || row.name || `User #${row.user_id}`;
       const tr = document.createElement('tr');
       const cells = ['', '', '', ''].map(() => document.createElement('td'));
-      cells[0].textContent = (row.logged_at || '').replace('T', ' ').slice(0, 16);
+      cells[0].textContent = formatStamp(row.logged_at);
       cells[1].textContent = name;
       cells[2].textContent = row.activity_type;
       cells[3].textContent = row.notes || '—';
@@ -196,7 +197,7 @@ function renderIncidents(incidents) {
   incidents.forEach((row) => {
     const tr = document.createElement('tr');
     const cells = ['', '', '', '', ''].map(() => document.createElement('td'));
-    cells[0].textContent = (row.created_at || '').replace('T', ' ').slice(0, 16);
+    cells[0].textContent = formatStamp(row.created_at);
     cells[1].textContent = row.severity;
     cells[2].textContent = row.reporter_name || `User #${row.reported_by}`;
     cells[3].textContent = row.body;

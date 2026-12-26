@@ -2,6 +2,7 @@ const VolunteerHours = require('../models/VolunteerHours');
 const Application = require('../models/Application');
 const User = require('../models/User');
 const { sendHoursApproval } = require('../utils/emailService');
+const { calendarDay, todayIso } = require('../utils/shelterTime');
 const { isStaffOrAdmin } = require('../middleware/auth');
 
 function ensureAuthenticated(req, res) {
@@ -33,11 +34,7 @@ async function logHours(req, res) {
     }
 
     // Validate date is not in future
-    const logDate = new Date(date);
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-
-    if (logDate > today) {
+    if (calendarDay(date) > todayIso()) {
       return res.status(400).json({
         error: 'Cannot log hours for future dates',
       });

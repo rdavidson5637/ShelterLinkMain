@@ -281,20 +281,18 @@ test('lockKiosk destroys the session and clears the cookie', async () => {
 });
 
 test('kiosk isWithinCheckInWindow covers 1h before through end of day', () => {
-  const start = new Date('2099-06-01T10:00:00');
-  const okEarly = new Date(start.getTime() - 60 * 60 * 1000);
-  const tooEarly = new Date(start.getTime() - 60 * 60 * 1000 - 1);
-  const lateEvening = new Date(start);
-  lateEvening.setHours(23, 30, 0, 0);
-  const nextDay = new Date(start);
-  nextDay.setDate(nextDay.getDate() + 1);
-  nextDay.setHours(0, 0, 0, 0);
+  // 10:00 at the shelter in June, which is 09:00 UTC.
+  const start = '2099-06-01 10:00:00';
+  const okEarly = new Date('2099-06-01T08:00:00Z');
+  const tooEarly = new Date(okEarly.getTime() - 1);
+  const lateEvening = new Date('2099-06-01T22:30:00Z');
+  const nextDay = new Date('2099-06-01T23:00:00Z');
 
   assert.equal(kiosk.isWithinCheckInWindow(start, okEarly), true);
   assert.equal(kiosk.isWithinCheckInWindow(start, tooEarly), false);
   assert.equal(kiosk.isWithinCheckInWindow(start, lateEvening), true);
   assert.equal(kiosk.isWithinCheckInWindow(start, nextDay), false);
-  assert.equal(kiosk.isWithinCheckInWindow('not-a-date', start), false);
+  assert.equal(kiosk.isWithinCheckInWindow('not-a-date', okEarly), false);
 });
 
 test('destroyUserSessions no-ops for bad ids and never hits SQL', async () => {

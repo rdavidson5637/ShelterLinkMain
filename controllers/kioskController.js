@@ -11,6 +11,7 @@ const {
 const { recordSignInDevice } = require('../utils/deviceSummary');
 const Application = require('../models/Application');
 const { recordCheckoutHours } = require('../utils/checkinHours');
+const { isCheckInOpen, todayIso } = require('../utils/shelterTime');
 const { hasRole } = require('../middleware/auth');
 const { isBypass, runWithoutShelter } = require('../utils/shelterContext');
 
@@ -27,27 +28,15 @@ function displayName(firstName, lastName) {
   return initial ? `${first} ${initial}` : first;
 }
 
-function isWithinCheckInWindow(opportunityStart, now = new Date()) {
-  const start = new Date(opportunityStart);
-  if (Number.isNaN(start.getTime())) return false;
-  const windowStart = new Date(start.getTime() - 60 * 60 * 1000);
-  const endOfDay = new Date(start);
-  endOfDay.setHours(23, 59, 59, 999);
-  return now >= windowStart && now <= endOfDay;
-}
-
 function isAcceptedStatus(status) {
   const s = String(status || '').toLowerCase();
   return s === 'accepted' || s === 'approved';
 }
 
 function todayBounds() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date();
-  end.setHours(23, 59, 59, 999);
-  const toSql = (d) => d.toISOString().slice(0, 19).replace('T', ' ');
-  return { startSql: toSql(start), endSql: toSql(end) };
+  // Shift times are stored on the shelter's clock, so the bounds are too.
+  const today = todayIso();
+  return { startSql: `${today} 00:00:00`, endSql: `${today} 23:59:59` };
 }
 
 async function unlockKiosk(req, res) {
@@ -220,7 +209,7 @@ async function kioskCheckIn(req, res) {
     if (!application.check_in_code || application.check_in_code.toUpperCase() !== code) {
       return res.status(400).json({ error: 'Incorrect check-in code' });
     }
-    if (!isWithinCheckInWindow(application.opportunity_start_date)) {
+    if (!isCheckInOpen(application.opportunity_start_date)) {
       return res.status(400).json({
         error: 'Check-in is only available from 1 hour before the shift until end of day',
       });
@@ -260,7 +249,7 @@ async function kioskCheckOut(req, res) {
     if (!application.check_in_code || application.check_in_code.toUpperCase() !== code) {
       return res.status(400).json({ error: 'Incorrect check-in code' });
     }
-    if (!isWithinCheckInWindow(application.opportunity_start_date)) {
+    if (!isCheckInOpen(application.opportunity_start_date)) {
       return res.status(400).json({
         error: 'Check-out is only available until end of the shift day',
       });
@@ -308,5 +297,5 @@ module.exports = {
   kioskCheckOut,
   lockKiosk,
   displayName,
-  isWithinCheckInWindow,
+  isWithinCheckInWindow: isCheckInOpen,
 };

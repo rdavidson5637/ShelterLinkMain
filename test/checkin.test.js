@@ -161,15 +161,12 @@ test('check-out creates verified hours with rounded duration', async () => {
 });
 
 test('isWithinCheckInWindow covers 1h before through end of day', () => {
-  const start = new Date();
-  start.setHours(14, 0, 0, 0);
-  const okEarly = new Date(start.getTime() - 30 * 60 * 1000);
-  const tooEarly = new Date(start.getTime() - 2 * 60 * 60 * 1000);
-  const lateEvening = new Date(start);
-  lateEvening.setHours(22, 0, 0, 0);
-  const nextDay = new Date(start);
-  nextDay.setDate(nextDay.getDate() + 1);
-  nextDay.setHours(1, 0, 0, 0);
+  // 14:00 at the shelter in January, when the shelter clock is UTC.
+  const start = '2099-01-15 14:00:00';
+  const okEarly = new Date('2099-01-15T13:30:00Z');
+  const tooEarly = new Date('2099-01-15T12:00:00Z');
+  const lateEvening = new Date('2099-01-15T22:00:00Z');
+  const nextDay = new Date('2099-01-16T01:00:00Z');
 
   assert.strictEqual(appCtrl.isWithinCheckInWindow(start, okEarly), true);
   assert.strictEqual(appCtrl.isWithinCheckInWindow(start, tooEarly), false);

@@ -1,6 +1,6 @@
 import { apiRequest } from '../config.js';
 import { checkAuth, logout, redirectIfPendingWaivers } from '../auth.js';
-import { formatShiftWhen, formatTimeLabel, parseShiftDate } from '../utils/dateFormat.js';
+import { formatShiftWhen, formatTimeLabel, parseStamp } from '../utils/dateFormat.js';
 import {
   savePendingCheckin,
   takePendingCheckin,
@@ -44,7 +44,7 @@ function readScan() {
 }
 
 function timeOf(value) {
-  const d = parseShiftDate(value);
+  const d = parseStamp(value);
   return d ? formatTimeLabel(d) : '';
 }
 
