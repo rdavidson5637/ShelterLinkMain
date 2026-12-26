@@ -61,8 +61,8 @@ async function promoteOldestWaitlisted(opportunityId) {
  * Start one timed waitlist offer for a free seat. Further seats are offered
  * after claim or expiry (one active offer per opportunity).
  */
-async function fillFromWaitlist(opportunityId, maxRounds = 1) {
-  return waitlistOffers.fillFromWaitlist(opportunityId, maxRounds);
+async function fillFromWaitlist(opportunityId) {
+  return waitlistOffers.fillFromWaitlist(opportunityId);
 }
 
 async function claimWaitlistOffer(req, res) {

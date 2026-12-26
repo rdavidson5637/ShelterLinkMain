@@ -90,7 +90,7 @@ function normalizeRequiredQualifications(opportunity) {
  */
 function isActiveUrgentCoverCard(opportunity, now = new Date()) {
   if (!opportunity) return false;
-  if (!Boolean(Number(opportunity.is_urgent))) return false;
+  if (!Number(opportunity.is_urgent)) return false;
   if (String(opportunity.status || '').toLowerCase() !== 'open') return false;
   if (opportunity.closed_reason) return false;
   if (!isUpcomingShift(opportunity, now)) return false;

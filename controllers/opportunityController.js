@@ -89,10 +89,6 @@ async function withExtras(opportunityOrList) {
   return Array.isArray(opportunityOrList) ? withNotes : withNotes[0];
 }
 
-async function withRequiredQualifications(opportunityOrList) {
-  return withExtras(opportunityOrList);
-}
-
 function validateRequiredFields(body = {}) {
   const missing = REQUIRED_FIELDS.filter((field) => !body[field]);
   if (missing.length) {

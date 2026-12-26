@@ -6,9 +6,7 @@ const TABLE = 'group_bookings';
 const ALLOWED_STATUSES = new Set(['pending', 'confirmed', 'cancelled']);
 
 function mapRow(row) {
-  if (!row) return null;
-  row.id = row.id;
-  return row;
+  return row || null;
 }
 
 async function create({

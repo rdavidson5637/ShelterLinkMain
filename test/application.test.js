@@ -50,7 +50,6 @@ test('cancelApplication blocks invalid status', async () => {
 });
 
 test('cancelApplication succeeds for own pending application', async () => {
-  let step = 0;
   mock.setHandler(async (sql) => {
     if (/DELETE/i.test(sql)) return [{ affectedRows: 1 }];
     return [[{ application_id: 1, user_id: 2, status: 'pending' }]];

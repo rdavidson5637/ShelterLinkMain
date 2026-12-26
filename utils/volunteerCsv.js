@@ -21,7 +21,7 @@ const EMAIL_MAX = 254;
 const EMAIL_RE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/;
 const PHONE_RE = /^\+?[0-9][0-9 ()-]{5,24}$/;
 const FORMULA_START = /^[=+\-@\t\r\n]/;
-// eslint-disable-next-line no-control-regex
+ 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 const HEADER_ALIASES = {
@@ -224,7 +224,7 @@ function readVolunteerCsv(text, { today = new Date() } = {}) {
   if (Buffer.byteLength(text, 'utf8') > MAX_BYTES) {
     throw new CsvImportError(`The file is larger than ${MAX_BYTES / 1024} KB. Split it into smaller files.`);
   }
-  const all = parseCsv(text.replace(/^﻿/, ''));
+  const all = parseCsv(text.replace(/^\uFEFF/, ''));
   const headerIndex = all.findIndex((cells) => !isBlankRow(cells));
   if (headerIndex === -1) throw new CsvImportError('Choose a CSV file with a header row and at least one volunteer.');
   const columns = mapHeader(all[headerIndex]);

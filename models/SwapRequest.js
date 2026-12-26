@@ -253,7 +253,6 @@ async function claimAtomically(
       throw err;
     }
 
-    const nowSql = toSqlDateTime(now);
     const isWaitlistClaim =
       viaToken &&
       swap.claim_token &&

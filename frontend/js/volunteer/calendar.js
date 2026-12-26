@@ -178,6 +178,7 @@ function switchView(viewName) {
   viewListButton?.classList.toggle('contrast', viewName === 'listMonth');
 }
 
+/* global FullCalendar */
 function initCalendar() {
   if (!calendarEl || typeof FullCalendar === 'undefined') return;
 

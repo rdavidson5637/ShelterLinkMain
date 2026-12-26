@@ -43,7 +43,7 @@ function clientMessage(err, status, isProduction) {
   return message;
 }
 
-function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-vars
+function errorHandler(err, req, res, next) {
   const isProduction = process.env.NODE_ENV === 'production';
   const status = resolveStatusCode(err);
   const requestId = req && req.id ? req.id : null;

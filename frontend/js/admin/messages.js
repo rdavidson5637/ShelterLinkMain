@@ -1,5 +1,5 @@
 import { apiRequest } from '../config.js';
-import { requireAuth, checkAuth, logout, isAdminRole} from '../auth.js';
+import { requireAuth, checkAuth, logout } from '../auth.js';
 import { escapeHtml } from '../utils/escapeHtml.js';
 import { emptyStateHtml } from '../utils/emptyStates.js';
 

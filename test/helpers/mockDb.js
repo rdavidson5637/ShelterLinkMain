@@ -2,7 +2,6 @@
 // Installs a mock in place of config/database BEFORE any model is required.
 // Models do `const { pool } = require('../config/database')`, capturing the
 // pool object once. We keep that object stable and swap the handler per test.
-const path = require('path');
 const dbPath = require.resolve('../../config/database');
 
 let currentHandler = async () => [[], []];

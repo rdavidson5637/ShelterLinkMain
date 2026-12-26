@@ -1,5 +1,4 @@
 const VolunteerProfile = require('../models/VolunteerProfile');
-const VolunteerHours = require('../models/VolunteerHours');
 const CustomField = require('../models/CustomField');
 const Tag = require('../models/Tag');
 const Vetting = require('../models/Vetting');

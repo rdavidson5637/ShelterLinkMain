@@ -138,7 +138,7 @@ async function emailAttendees(req, res) {
     const failures = [];
     for (const attendee of recipients) {
       try {
-        // eslint-disable-next-line no-await-in-loop
+         
         await emailService.sendShelterEventAttendees(attendee.email, {
           firstName: attendee.first_name || attendee.name || 'there',
           title: event.title,

@@ -52,7 +52,7 @@ function loadWebPush() {
   if (webPush) return webPush;
   if (!isConfigured()) return null;
   // Lazy require so tests without the package / keys stay light.
-  // eslint-disable-next-line global-require
+   
   webPush = require('web-push');
   const { publicKey, privateKey, subject } = getVapidConfig();
   webPush.setVapidDetails(subject, publicKey, privateKey);

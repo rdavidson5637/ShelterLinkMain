@@ -27,7 +27,6 @@ for (const mod of [
 const Buddy = require('../models/Buddy');
 const {
   getVolunteerBuddy,
-  assignVolunteerBuddy,
   clearVolunteerBuddy,
   getMyBuddy,
 } = require('../controllers/buddyController');

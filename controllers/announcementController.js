@@ -122,7 +122,7 @@ async function emailAnnouncement(req, res) {
     const failures = [];
     for (const volunteer of recipients) {
       try {
-        // eslint-disable-next-line no-await-in-loop
+         
         await emailService.sendShelterAnnouncement(volunteer.email, {
           firstName: volunteer.first_name || volunteer.name || 'there',
           title: item.title,
