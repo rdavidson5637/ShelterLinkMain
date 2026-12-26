@@ -1,4 +1,5 @@
 const { pool } = require('../config/database');
+const { withShiftLock } = require('../utils/seatLock');
 const { nowLocalSql } = require('../utils/shelterTime');
 
 const TABLE = 'applications';
@@ -213,6 +214,38 @@ async function findPending() {
   }
 }
 
+/** One application with the volunteer and shift names used in emails. */
+async function findWithVolunteer(applicationId) {
+  const [rows] = await pool.execute(
+    `
+      SELECT
+        a.application_id,
+        a.user_id,
+        a.opportunity_id,
+        a.status,
+        a.applied_at,
+        a.rejection_reason,
+        u.first_name,
+        u.last_name,
+        u.name,
+        u.email,
+        o.title AS opportunity_title
+      FROM ${TABLE} a
+      LEFT JOIN users u ON u.user_id = a.user_id
+      LEFT JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+      WHERE a.application_id = ?
+      LIMIT 1
+    `,
+    [applicationId]
+  );
+  const application = rows[0] || null;
+  if (application) {
+    application.id = application.application_id;
+    application.created_at = application.applied_at;
+  }
+  return application;
+}
+
 async function updateStatus(applicationId, status, rejectionReason = null) {
   try {
     if (!applicationId || !status) {
@@ -230,34 +263,7 @@ async function updateStatus(applicationId, status, rejectionReason = null) {
     const [updateResult] = await pool.execute(sql, params);
     if (!updateResult.affectedRows) return null;
 
-    const [rows] = await pool.execute(
-      `
-        SELECT
-          a.application_id,
-          a.user_id,
-          a.opportunity_id,
-          a.status,
-          a.applied_at,
-          a.rejection_reason,
-          u.first_name,
-          u.last_name,
-          u.name,
-          u.email,
-          o.title AS opportunity_title
-        FROM ${TABLE} a
-        LEFT JOIN users u ON u.user_id = a.user_id
-        LEFT JOIN opportunities o ON o.opportunity_id = a.opportunity_id
-        WHERE a.application_id = ?
-        LIMIT 1
-      `,
-      [applicationId]
-    );
-    const application = rows[0] || null;
-    if (application) {
-      application.id = application.application_id;
-      application.created_at = application.applied_at;
-    }
-    return application;
+    return findWithVolunteer(applicationId);
   } catch (error) {
     console.error('[Application] updateStatus error:', error.message);
     throw error;
@@ -433,62 +439,48 @@ async function claimSeat(applicationId, opportunityId, fallbackStatus = 'waitlis
     throw new Error('applicationId and opportunityId are required');
   }
   const fallback = fallbackStatus === 'pending' ? 'pending' : 'waitlisted';
-  const connection = await pool.getConnection();
   try {
-    await connection.beginTransaction();
-    const [oppRows] = await connection.execute(
-      `SELECT opportunity_id, max_volunteers
-         FROM opportunities
-        WHERE opportunity_id = ?
-        LIMIT 1
-        FOR UPDATE`,
-      [opportunityId]
-    );
-    const opportunity = oppRows[0];
-    if (!opportunity) {
-      await connection.rollback();
-      return null;
-    }
-
-    const maxVolunteers = Number(opportunity.max_volunteers);
-    let hasSeat = true;
-    if (Number.isFinite(maxVolunteers) && maxVolunteers > 0) {
-      const [countRows] = await connection.execute(
-        `SELECT (
-            (SELECT COUNT(*) FROM applications
-              WHERE opportunity_id = ? AND status IN ('accepted', 'approved'))
-            +
-            (SELECT COALESCE(SUM(size), 0) FROM group_bookings
-              WHERE opportunity_id = ? AND status = 'confirmed')
-          ) AS current_count`,
-        [opportunityId, opportunityId]
+    return await withShiftLock(opportunityId, async (connection, { hasRoom }) => {
+      const nextStatus = (await hasRoom(1)) ? 'accepted' : fallback;
+      const [updateResult] = await connection.execute(
+        `UPDATE ${TABLE}
+            SET status = ?
+          WHERE application_id = ?
+            AND opportunity_id = ?
+            AND status IN ('pending', 'waitlisted')`,
+        [nextStatus, applicationId, opportunityId]
       );
-      hasSeat = Number(countRows[0]?.current_count || 0) < maxVolunteers;
-    }
-
-    const nextStatus = hasSeat ? 'accepted' : fallback;
-    const [updateResult] = await connection.execute(
-      `UPDATE ${TABLE}
-          SET status = ?
-        WHERE application_id = ?
-          AND opportunity_id = ?
-          AND status IN ('pending', 'waitlisted')`,
-      [nextStatus, applicationId, opportunityId]
-    );
-    await connection.commit();
-    if (!updateResult || !updateResult.affectedRows) return null;
-    return nextStatus;
+      return updateResult && updateResult.affectedRows ? nextStatus : null;
+    });
   } catch (error) {
-    try {
-      await connection.rollback();
-    } catch {
-      /* ignore */
-    }
     console.error('[Application] claimSeat error:', error.message);
     throw error;
-  } finally {
-    connection.release();
   }
+}
+
+/**
+ * Staff accept: takes a place only if one is left, whatever the status was.
+ * Returns the application, { full: true } when the shift is full, or null when
+ * the shift or application is gone.
+ */
+async function acceptWithSeat(applicationId, opportunityId) {
+  const outcome = await withShiftLock(opportunityId, async (connection, { hasRoom }) => {
+    const [rows] = await connection.execute(
+      `SELECT status FROM ${TABLE} WHERE application_id = ? AND opportunity_id = ?`,
+      [applicationId, opportunityId]
+    );
+    if (!rows[0]) return null;
+    // Accept pressed twice: they already hold the place being counted.
+    if (['accepted', 'approved'].includes(rows[0].status)) return 'accepted';
+    if (!(await hasRoom(1))) return 'full';
+    const [result] = await connection.execute(
+      `UPDATE ${TABLE} SET status = ? WHERE application_id = ? AND opportunity_id = ?`,
+      ['accepted', applicationId, opportunityId]
+    );
+    return result.affectedRows ? 'accepted' : null;
+  });
+  if (outcome === 'full') return { full: true };
+  return outcome ? findWithVolunteer(applicationId) : null;
 }
 
 async function findAcceptedNeedingReminder(now = new Date()) {
@@ -682,11 +674,18 @@ async function setCheckOut(applicationId, when = new Date()) {
   return findById(applicationId);
 }
 
+/** Put a check-out back to "still here", when its hours could not be saved. */
+async function undoCheckOut(applicationId) {
+  await pool.execute(`UPDATE ${TABLE} SET checked_out_at = NULL WHERE application_id = ?`, [applicationId]);
+}
+
 function roundHoursToQuarter(hours) {
   return Math.round(Number(hours) * 4) / 4;
 }
 
 module.exports = {
+  acceptWithSeat,
+  undoCheckOut,
   create,
   findByUserId,
   findByOpportunityId,

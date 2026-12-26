@@ -208,7 +208,13 @@ async function confirmGroupBooking(req, res) {
       }
     }
 
-    const updated = await GroupBooking.updateStatus(id, 'confirmed');
+    const updated = await GroupBooking.confirmWithSeats(id, booking.opportunity_id, booking.size);
+    if (updated?.full) {
+      return res.status(400).json({ error: 'Confirming this group would exceed opportunity capacity' });
+    }
+    if (!updated) {
+      return res.status(409).json({ error: 'This booking has just been changed by someone else. Reload the page.' });
+    }
 
     try {
       await sendGroupBookingConfirmed(updated.contact_email, {

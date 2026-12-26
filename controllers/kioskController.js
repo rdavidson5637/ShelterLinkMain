@@ -216,6 +216,9 @@ async function kioskCheckIn(req, res) {
     }
 
     const updated = await Application.setCheckIn(id);
+    if (!updated) {
+      return res.status(400).json({ error: 'Already checked in' });
+    }
     return res.status(200).json(updated);
   } catch (error) {
     console.error('[Kiosk] kioskCheckIn error:', error.message);

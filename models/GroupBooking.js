@@ -1,6 +1,7 @@
 'use strict';
 
 const { pool } = require('../config/database');
+const { withShiftLock } = require('../utils/seatLock');
 
 const TABLE = 'group_bookings';
 const ALLOWED_STATUSES = new Set(['pending', 'confirmed', 'cancelled']);
@@ -93,6 +94,24 @@ async function updateStatus(id, status) {
   return findById(id);
 }
 
+/**
+ * Confirm a pending booking if the whole group still fits. Returns the
+ * booking, { full: true } when it does not fit, or null when it is no longer
+ * pending or the shift is gone.
+ */
+async function confirmWithSeats(id, opportunityId, size) {
+  const outcome = await withShiftLock(opportunityId, async (connection, { hasRoom }) => {
+    if (!(await hasRoom(size))) return 'full';
+    const [result] = await connection.execute(
+      `UPDATE ${TABLE} SET status = ? WHERE id = ? AND status = 'pending'`,
+      ['confirmed', id]
+    );
+    return result.affectedRows ? 'confirmed' : null;
+  });
+  if (outcome === 'full') return { full: true };
+  return outcome ? findById(id) : null;
+}
+
 async function sumConfirmedSize(opportunityId) {
   const [rows] = await pool.execute(
     `
@@ -111,6 +130,7 @@ module.exports = {
   findById,
   findAll,
   updateStatus,
+  confirmWithSeats,
   sumConfirmedSize,
   ALLOWED_STATUSES,
 };

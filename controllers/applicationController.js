@@ -294,6 +294,10 @@ async function applyForOpportunity(req, res) {
       application: createdApplication,
     });
   } catch (error) {
+    // The button pressed twice: the first press booked it.
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'You have already applied for this opportunity' });
+    }
     console.error('[Application] applyForOpportunity error:', error.message);
     if (error.status === 404) return res.status(404).json({ error: 'Not found' });
     return res.status(500).json({ error: 'Internal server error' });
@@ -379,10 +383,14 @@ async function updateApplicationStatus(req, res) {
         return res.status(404).json({ error: 'Opportunity not found' });
       }
 
+      // An early answer before the other checks. acceptWithSeat below decides.
       const maxVolunteers = Number(opportunity.max_volunteers);
       if (Number.isFinite(maxVolunteers) && maxVolunteers > 0) {
         const currentApprovedCount = await Opportunity.getCurrentCapacity(existingApplication.opportunity_id);
         if (currentApprovedCount >= maxVolunteers) {
+          // Accept pressed twice: the first press took the place being counted.
+          const latest = await Application.findById(id);
+          if (isAcceptedStatus(latest?.status)) return res.status(200).json(latest);
           return res.status(400).json({ error: 'This opportunity is at full capacity' });
         }
       }
@@ -423,7 +431,12 @@ async function updateApplicationStatus(req, res) {
 
     // Pass rejection reason through to model
     const rejectionReason = status === 'rejected' ? (notes || null) : null;
-    const application = await Application.updateStatus(id, status, rejectionReason);
+    const application = isAccepting && !alreadyAccepted
+      ? await Application.acceptWithSeat(id, existingApplication.opportunity_id)
+      : await Application.updateStatus(id, status, rejectionReason);
+    if (application?.full) {
+      return res.status(400).json({ error: 'This opportunity is at full capacity' });
+    }
     if (!application) {
       return res.status(404).json({ error: 'Application not found' });
     }
@@ -706,6 +719,9 @@ async function checkInApplication(req, res) {
     }
 
     const updated = await Application.setCheckIn(id);
+    if (!updated) {
+      return res.status(400).json({ error: 'Already checked in' });
+    }
     return res.status(200).json(updated);
   } catch (error) {
     console.error('[Application] checkInApplication error:', error.message);
