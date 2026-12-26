@@ -62,13 +62,19 @@ function canAutoApprove(hours, application) {
 async function recordCheckoutHours(application) {
   const duration = checkoutDuration(application);
   if (!duration) return null;
-  return VolunteerHours.create(
-    application.user_id,
-    application.opportunity_id,
-    duration.date,
-    duration.hours,
-    { verified_by_checkin: true, approved: canAutoApprove(duration.hours, application) }
-  );
+  try {
+    return await VolunteerHours.create(
+      application.user_id,
+      application.opportunity_id,
+      duration.date,
+      duration.hours,
+      { verified_by_checkin: true, approved: canAutoApprove(duration.hours, application) }
+    );
+  } catch (error) {
+    // Otherwise the volunteer is checked out with no hours and cannot retry.
+    await Application.undoCheckOut(application.application_id);
+    throw error;
+  }
 }
 
 module.exports = {
