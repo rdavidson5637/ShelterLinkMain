@@ -1,5 +1,6 @@
 'use strict';
 
+const { isDuplicate } = require('./dbErrors');
 const { pool } = require('../config/database');
 
 async function recordJobRun(jobName, status, detail = null) {
@@ -36,7 +37,7 @@ async function claimJobRun(jobName, runKey) {
     );
     return true;
   } catch (error) {
-    if (error && (error.code === '23505' || error.code === 'ER_DUP_ENTRY')) {
+    if (isDuplicate(error)) {
       return false;
     }
     // Column missing until 046 is applied — allow the run on a single host.

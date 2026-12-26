@@ -24,6 +24,7 @@ const idItem = z.union([
     })
     .strict(),
 ]);
+const sortOrder = z.union([z.number().int().min(-100000).max(100000), z.string().regex(/^-?\d{0,5}$/)]);
 const idList = z.array(idItem).max(100);
 const qstr = (max) => z.string().max(max).optional();
 const qdate = z
@@ -181,7 +182,7 @@ const opportunity = z
     title: optStr(255),
     description: optStr(20000),
     requirements: optStr(20000),
-    location: optStr(500),
+    location: optStr(255),
     start_date: optStr(40),
     end_date: optStr(40),
     max_volunteers: z.union([z.number().int().min(0).max(10000), z.null()]).optional(),
@@ -426,7 +427,7 @@ const fosterRequest = z
     animal_id: optId,
     urgency: optStr(20),
     needed_from: optStr(40),
-    expected_duration_days: z.union([z.number().finite(), z.string().max(10), z.null()]).optional(),
+    expected_duration_days: z.union([z.number().int().min(0).max(3650), z.string().regex(/^\d{0,4}$/), z.null()]).optional(),
     requirements: z.any().optional(),
     requirements_json: z.any().optional(),
     description: optStr(5000),
@@ -681,7 +682,7 @@ const trainingQuestion = z
     choices: z.array(z.string().max(500)).min(2).max(12).optional(),
     correct_index: z.union([z.number().int().min(0).max(11), z.string().max(10)]).optional(),
     correctIndex: z.union([z.number().int().min(0).max(11), z.string().max(10)]).optional(),
-    sort_order: z.union([z.number().int(), z.string().max(10)]).optional(),
+    sort_order: sortOrder.optional(),
   })
   .strict();
 
@@ -728,8 +729,8 @@ const customField = z
     options: z.array(z.string().max(200)).max(50).optional(),
     options_json: optStr(5000),
     required: optFlag,
-    applies_to: optStr(40),
-    sort_order: z.union([z.number().int(), z.string().max(10)]).optional(),
+    applies_to: z.enum(['profile']).optional().nullable(),
+    sort_order: sortOrder.optional(),
     active: optFlag,
   })
   .strict();
@@ -737,7 +738,7 @@ const customField = z
 const inductionItem = z
   .object({
     title: optStr(200),
-    sort_order: z.union([z.number().int(), z.string().max(10)]).optional().nullable(),
+    sort_order: sortOrder.optional().nullable(),
     active: optFlag,
   })
   .strict();
@@ -788,14 +789,14 @@ const shelterResourceLink = z
   .object({
     title: optStr(200),
     url: optStr(2000),
-    sort_order: z.union([z.number().int(), z.string().max(10)]).optional().nullable(),
+    sort_order: sortOrder.optional().nullable(),
   })
   .strict();
 
 const shelterResourceFileMeta = z
   .object({
     title: optStr(200),
-    sort_order: z.union([z.number().int(), z.string().max(10)]).optional().nullable(),
+    sort_order: sortOrder.optional().nullable(),
   })
   .strict();
 
@@ -803,7 +804,7 @@ const shelterResourceUpdate = z
   .object({
     title: optStr(200),
     url: optStr(2000),
-    sort_order: z.union([z.number().int(), z.string().max(10)]).optional().nullable(),
+    sort_order: sortOrder.optional().nullable(),
     active: optFlag,
   })
   .strict();

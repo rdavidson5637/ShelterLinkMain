@@ -1,5 +1,7 @@
 'use strict';
 
+const { todayIso } = require('../utils/shelterTime');
+const { isDuplicate } = require('../utils/dbErrors');
 const Qualification = require('../models/Qualification');
 const User = require('../models/User');
 const { isStaffOrAdmin } = require('../middleware/auth');
@@ -59,7 +61,7 @@ async function createQualification(req, res) {
     const created = await Qualification.create({ name, description, validity_months });
     return res.status(201).json(created);
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (isDuplicate(error)) {
       return res.status(409).json({ error: 'A qualification with that name already exists' });
     }
     console.error('[Qualification] createQualification error:', error.message);
@@ -104,7 +106,7 @@ async function updateQualification(req, res) {
     }
     return res.status(200).json(updated);
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (isDuplicate(error)) {
       return res.status(409).json({ error: 'A qualification with that name already exists' });
     }
     console.error('[Qualification] updateQualification error:', error.message);
@@ -178,7 +180,7 @@ async function awardQualification(req, res) {
 
     const userId = Number(req.params.userId);
     const qualificationId = Number(req.body?.qualification_id ?? req.body?.qualificationId);
-    const awardedAt = req.body?.awarded_at || req.body?.awardedAt || new Date();
+    const awardedAt = req.body?.awarded_at || req.body?.awardedAt || todayIso();
 
     if (!Number.isFinite(userId) || userId <= 0) {
       return res.status(400).json({ error: 'Invalid user id' });

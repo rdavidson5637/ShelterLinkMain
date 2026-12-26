@@ -6,6 +6,7 @@
  * stay in one place.
  */
 
+const { isDuplicate } = require('./dbErrors');
 const Application = require('../models/Application');
 const Opportunity = require('../models/Opportunity');
 const WaitlistOffer = require('../models/WaitlistOffer');
@@ -84,7 +85,7 @@ async function offerNextWaitlisted(
     });
   } catch (error) {
     // Unique active-offer race: another replica won.
-    if (error && (error.code === '23505' || error.code === 'ER_DUP_ENTRY')) {
+    if (isDuplicate(error)) {
       return WaitlistOffer.findActiveForOpportunity(opportunityId);
     }
     throw error;

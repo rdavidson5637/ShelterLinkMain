@@ -1,3 +1,4 @@
+const { isDuplicate } = require('../utils/dbErrors');
 const Application = require('../models/Application');
 const VolunteerProfile = require('../models/VolunteerProfile');
 const Opportunity = require('../models/Opportunity');
@@ -29,6 +30,7 @@ const { isStaffOrAdmin } = require('../middleware/auth');
 const { isTestOrE2EOpportunity } = require('../utils/testOpportunityGuard');
 const { markClosedShifts } = require('./closureController');
 const { isCheckInOpen, shiftInstant, todayIso } = require('../utils/shelterTime');
+const { isEmailConfigured } = require('../utils/emailConfig');
 const { isDemoMode } = require('../utils/demoMode');
 const { overlapWarning } = require('../utils/shiftOverlap');
 
@@ -295,7 +297,7 @@ async function applyForOpportunity(req, res) {
     });
   } catch (error) {
     // The button pressed twice: the first press booked it.
-    if (error.code === '23505') {
+    if (isDuplicate(error)) {
       return res.status(409).json({ error: 'You have already applied for this opportunity' });
     }
     console.error('[Application] applyForOpportunity error:', error.message);
@@ -652,6 +654,12 @@ async function markNoShowContacted(req, res) {
       const to = application.email;
       if (!to) {
         return res.status(400).json({ error: 'Volunteer has no email address' });
+      }
+      if (!isEmailConfigured()) {
+        return res.status(503).json({
+          error: 'Email is not set up yet, so nothing was sent.',
+          code: 'email_not_configured',
+        });
       }
       try {
         await sendNoShowFollowUp(to, {

@@ -1,5 +1,6 @@
 'use strict';
 
+const { isDuplicate } = require('../utils/dbErrors');
 const TrainingModule = require('../models/TrainingModule');
 const Qualification = require('../models/Qualification');
 const { isAdminUser } = require('../middleware/auth');
@@ -166,7 +167,7 @@ async function createModule(req, res) {
 
     return res.status(201).json({ ...created, questions: [] });
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY' || error.code === '23505') {
+    if (isDuplicate(error)) {
       return res.status(409).json({ error: 'A training module with that name already exists' });
     }
     if (error.status === 400) {
@@ -265,7 +266,7 @@ async function updateModule(req, res) {
 
     return res.status(200).json({ ...updated, questions });
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY' || error.code === '23505') {
+    if (isDuplicate(error)) {
       return res.status(409).json({ error: 'A training module with that name already exists' });
     }
     if (error.status === 400) {

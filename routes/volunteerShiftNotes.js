@@ -4,7 +4,7 @@ const express = require('express');
 const { isAuthenticated } = require('../middleware/auth');
 const { auditMutations } = require('../middleware/auditLog');
 const { validateBody } = require('../middleware/validate');
-const bodies = require('../validation/bodies');
+const { bodies } = require('../validation/bodies');
 const {
   listMine,
   saveMine,

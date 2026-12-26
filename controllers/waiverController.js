@@ -1,5 +1,6 @@
 'use strict';
 
+const { isDuplicate } = require('../utils/dbErrors');
 const Waiver = require('../models/Waiver');
 const User = require('../models/User');
 const { isAdminUser, isStaffOrAdmin } = require('../middleware/auth');
@@ -171,7 +172,7 @@ async function acceptWaiver(req, res) {
       });
       return res.status(201).json(acceptance);
     } catch (error) {
-      if (error.code === 'ER_DUP_ENTRY') {
+      if (isDuplicate(error)) {
         return res.status(200).json({ message: 'Already accepted', waiver_id: waiverId, version: waiver.version });
       }
       throw error;

@@ -275,6 +275,8 @@ test('markNoShowContacted sends email only when staff sets send_email', async ()
     return [[]];
   });
 
+  process.env.EMAIL_HOST = 'smtp.example.test';
+  process.env.EMAIL_FROM = 'shelter@example.test';
   const res = makeRes();
   await markNoShowContacted(
     makeReq({
@@ -283,6 +285,8 @@ test('markNoShowContacted sends email only when staff sets send_email', async ()
     }),
     res
   );
+  delete process.env.EMAIL_HOST;
+  delete process.env.EMAIL_FROM;
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.email_sent, true);
   assert.equal(emailCalls.length, 1);

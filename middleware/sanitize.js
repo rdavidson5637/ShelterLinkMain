@@ -10,12 +10,25 @@ const SKIP_SANITIZE_KEYS = new Set([
   'token',
 ]);
 
+// Postgres text cannot hold a null byte.
+const stripNulls = (text) => text.replace(/\u0000/g, '');
+
+/**
+ * Text that could open a tag goes through the HTML filter. A "<" before a
+ * space or a number cannot, so "I <3 dogs" and "under < 5kg" are kept as
+ * typed. The filter turned them into "&lt;3", which people then saw.
+ */
+function cleanText(text) {
+  const trimmed = stripNulls(text).trim();
+  return /<(?![\d\s=])/.test(trimmed) ? xss(trimmed) : trimmed;
+}
+
 function sanitizeValue(value, key, invalidEmails, pathLabel) {
   if (typeof value === 'string') {
     if (SKIP_SANITIZE_KEYS.has(String(key || '').toLowerCase())) {
-      return value;
+      return stripNulls(value);
     }
-    const cleaned = xss(value.trim());
+    const cleaned = cleanText(value);
     if (key && key.toLowerCase() === 'email' && cleaned && !validator.isEmail(cleaned)) {
       invalidEmails.push(pathLabel || key);
     }
