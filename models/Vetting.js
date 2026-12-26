@@ -768,6 +768,19 @@ async function queryPipelineRows({ today, userId = null } = {}) {
         vp.profile_id,
         vp.created_at AS profile_created_at,
         COALESCE(vp.approved, 0) AS approved,
+        -- Same rule as Waiver.findPendingForUser, for everyone in one query.
+        (
+          SELECT COUNT(*)::int
+          FROM waivers w
+          WHERE w.active = 1
+            AND NOT EXISTS (
+              SELECT 1
+              FROM waiver_acceptances wa
+              WHERE wa.waiver_id = w.id
+                AND wa.user_id = u.user_id
+                AND (wa.version = w.version OR w.requires_reacceptance = 0)
+            )
+        ) AS pending_waivers,
         (
           SELECT COUNT(*)::int
           FROM volunteer_references vr
@@ -1139,7 +1152,6 @@ async function queryPipelineRows({ today, userId = null } = {}) {
  * with next step, owner, and >3-day nudge flags.
  */
 async function getOnboardingPipeline({ now = new Date() } = {}) {
-  const Waiver = require('./Waiver');
   const today = (now instanceof Date ? now : new Date(now)).toISOString().slice(0, 10);
 
   const rows = await queryPipelineRows({ today });
@@ -1149,18 +1161,17 @@ async function getOnboardingPipeline({ now = new Date() } = {}) {
 
   for (const row of rows) {
     const userId = Number(row.user_id);
-    const pendingWaivers = await Waiver.findPendingForUser(userId);
+    const pendingWaiverCount = Number(row.pending_waivers) || 0;
     const referencesFlagged = Number(row.references_flagged) || 0;
     const stage = classifyOnboardingStage({
       hasProfile: row.profile_id != null,
       approved: Number(row.approved) === 1,
-      waiversComplete: pendingWaivers.length === 0,
+      waiversComplete: pendingWaiverCount === 0,
       referencesReceived: Number(row.references_received) || 0,
       referencesFlagged,
       hasClearCheck: Number(row.clear_checks) > 0,
     });
 
-    const pendingWaiverCount = pendingWaivers.length;
     const enriched = {
       ...row,
       user_id: userId,
@@ -1210,19 +1221,17 @@ async function getOnboardingPipeline({ now = new Date() } = {}) {
 async function getOnboardingPipelineForUser(userId, { now = new Date() } = {}) {
   const uid = Number(userId);
   if (!Number.isInteger(uid) || uid <= 0) return null;
-  const Waiver = require('./Waiver');
   const today = (now instanceof Date ? now : new Date(now)).toISOString().slice(0, 10);
 
   const rows = await queryPipelineRows({ today, userId: uid });
   const row = rows[0];
   if (!row) return null;
 
-  const pendingWaivers = await Waiver.findPendingForUser(uid);
   return evaluateApplicantPipeline(
     {
       ...row,
       user_id: uid,
-      pending_waiver_count: pendingWaivers.length,
+      pending_waiver_count: Number(row.pending_waivers) || 0,
       induction_event_booked: Number(row.induction_event_booked) > 0,
       induction_shift_booked: Number(row.induction_shift_booked) > 0,
       induction_shift_completed: Number(row.induction_shift_completed) > 0,

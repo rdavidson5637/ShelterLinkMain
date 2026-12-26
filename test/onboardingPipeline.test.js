@@ -631,7 +631,9 @@ test('getOnboardingPipeline returns enriched visible pipeline alongside legacy s
     return [[]];
   });
 
+  mock.resetCalls();
   const result = await Vetting.getOnboardingPipeline({ now: NOW });
+  assert.equal(mock.calls.filter((c) => /FROM waivers w/.test(c.sql)).length, 1, 'waivers are counted in one query, not one a person');
   assert.equal(result.visible_stages.length, 5);
   assert.equal(result.visible_counts.applied, 1);
   assert.equal(result.visible_counts.ready, 1);
