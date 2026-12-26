@@ -101,7 +101,7 @@ if (!installed) {
   installed = true;
   const originalFetch = window.fetch.bind(window);
 
-  // eslint-disable-next-line no-global-assign
+   
   window.fetch = async (...args) => {
     const res = await originalFetch(...args);
 

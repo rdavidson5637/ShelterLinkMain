@@ -34,12 +34,12 @@ const { rowInQuietHours } = require('../quietHours');
 const CHANNELS = Object.freeze(['email', 'push', 'sms']);
 
 function emailService() {
-  // eslint-disable-next-line global-require
+   
   return require('../emailService');
 }
 
 function pushService() {
-  // eslint-disable-next-line global-require
+   
   return require('../pushService');
 }
 

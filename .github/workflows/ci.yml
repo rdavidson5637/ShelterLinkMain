@@ -5,9 +5,19 @@ on:
     branches: ['**']
   pull_request:
 
+# The workflow only reads the code.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run. Runs on main finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -32,6 +42,7 @@ jobs:
           cache: npm
       - run: node --version
       - run: npm ci
+      - run: npm run lint
       # Fail on high/critical production advisories unless covered by a
       # non-expired row in npm-audit-allowlist.json (SL-LATER-37).
       - run: npm run audit:deps

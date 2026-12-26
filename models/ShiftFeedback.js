@@ -7,7 +7,6 @@ const TABLE = 'shift_feedback';
 
 function mapRow(row) {
   if (!row) return null;
-  row.id = row.id;
   row.flag_concern = Boolean(row.flag_concern);
   return row;
 }

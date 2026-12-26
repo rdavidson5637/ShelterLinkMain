@@ -116,9 +116,9 @@ function toCachedAt(value) {
 
 function defaultDb() {
   // Lazy so tests and the format-only paths never open a pool.
-  // eslint-disable-next-line global-require
+   
   const { pool } = require('../../config/database');
-  // eslint-disable-next-line global-require
+   
   const { runWithoutShelter } = require('../../utils/shelterContext');
   // The cache is global and revoked from shelterlink_tenant, so never run
   // this under a shelter's tenant role.

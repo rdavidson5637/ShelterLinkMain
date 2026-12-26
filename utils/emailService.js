@@ -431,7 +431,6 @@ async function sendFeedbackRequest(volunteerEmail, details = {}) {
 }
 
 async function sendFeedbackConcernAlert(adminEmail, details = {}) {
-  const brand = await brandBits();
   const volunteerName = details.volunteerName || 'A volunteer';
   const title = details.title || 'a shift';
   const date = details.date || 'recently';

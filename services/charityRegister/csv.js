@@ -7,7 +7,7 @@
  * Blank lines are dropped.
  */
 function parseCsv(text) {
-  const src = String(text == null ? '' : text).replace(/^﻿/, '');
+  const src = String(text == null ? '' : text).replace(/^\uFEFF/, '');
   const rows = [];
   let row = [];
   let field = '';

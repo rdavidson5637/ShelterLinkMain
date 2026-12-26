@@ -156,21 +156,13 @@ async function tryNotifyOffer(offer, now = new Date()) {
 }
 
 /**
- * Keep offering while seats are free. Instant mode with several free seats
- * still goes one active offer at a time; further seats wait until claim or
- * expiry cascades through the job / a later fillFromWaitlist call.
+ * Offer a free seat to the next person waiting. There is only ever one active
+ * offer per shift, so with several free seats the rest wait until this one is
+ * claimed or expires. Returns the offers made: none or one.
  */
-async function fillFromWaitlist(opportunityId, maxRounds = 1) {
-  const offered = [];
-  const rounds = Math.min(Math.max(Number(maxRounds) || 1, 1), 50);
-  for (let i = 0; i < rounds; i += 1) {
-    const offer = await offerNextWaitlisted(opportunityId);
-    if (!offer) break;
-    offered.push(offer);
-    // Only one active offer per opportunity.
-    break;
-  }
-  return offered;
+async function fillFromWaitlist(opportunityId) {
+  const offer = await offerNextWaitlisted(opportunityId);
+  return offer ? [offer] : [];
 }
 
 async function stillEligibleForConfirm(userId, opportunity) {

@@ -6,6 +6,8 @@ Unit tests use an in-memory database mock. They do not connect to the shelter's 
 npm test
 ```
 
+`npm run lint` runs ESLint over the server and browser code. It looks for bugs (unused or undefined names, unreachable code, loose equality), not formatting. CI runs it before the tests.
+
 The security subset is the same runner, limited to the auth, permission, validation, header, and retention files:
 
 ```bash

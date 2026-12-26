@@ -18,6 +18,7 @@
     "db:demo-reset": "node scripts/reset-demo.js",
     "db:clean-demo": "node scripts/clean-demo.js",
     "create-admin": "node create-admin.js",
+    "lint": "eslint . --max-warnings 0",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "test:security": "node --test --test-concurrency=1 test/authForgot.test.js test/authRegister.test.js test/authReset.test.js test/passwordPolicy.test.js test/loginSession.test.js test/sessionLifetime.test.js test/signedInDevices.test.js test/staffTwoFactor.test.js test/rateLimiter.test.js test/pgRateLimitStore.test.js test/jobClaim.test.js test/groupBooking.test.js test/rolesAuditGdpr.test.js test/animals.test.js test/shiftNotes.test.js test/headers.test.js test/csp.test.js test/errorHandler.test.js test/retention.test.js test/validateRequest.test.js test/vendorIntegrity.test.js test/qrCheckin.test.js test/checkInCodeCrypto.test.js test/objectStorage.test.js test/npmAuditGate.test.js test/demoMode.test.js",
     "audit:deps": "node scripts/npm-audit-gate.js",
@@ -52,6 +53,9 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "globals": "17.15.1",
     "nodemon": "^3.1.10",
     "sharp": "^0.35.5"
   },

@@ -28,7 +28,6 @@ const Milestone = require('../models/Milestone');
 const {
   listPendingMilestones,
   getVolunteerMilestones,
-  sendMilestoneEmail,
   previewMilestoneEmail,
 } = require('../controllers/milestoneController');
 const { buildMilestoneThankYou } = require('../utils/emailService');

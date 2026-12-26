@@ -31,7 +31,6 @@ function hasTag(html, tag) {
   const rel = tag.match(/rel="([^"]+)"/);
   const name = tag.match(/name="([^"]+)"/);
   if (rel) {
-    const href = tag.match(/href="([^"]+)"/);
     if (rel[1] === 'icon') return /rel="icon"/i.test(html) && /favicon-32\.png/.test(html);
     if (rel[1] === 'apple-touch-icon') return /rel="apple-touch-icon"/i.test(html);
     if (rel[1] === 'manifest') return /rel="manifest"/i.test(html);

@@ -106,7 +106,7 @@ export function filterActiveUrgentCards(
       const oppId = card.opportunity_id ?? card.id;
       if (oppId == null) return false;
       if (appliedSet.has(String(oppId))) return false;
-      if (!Boolean(Number(card.is_urgent ?? 1))) return false;
+      if (!Number(card.is_urgent ?? 1)) return false;
       if (card.status && String(card.status).toLowerCase() !== 'open') return false;
       if (card.closed_reason) return false;
       if (getPlacesNeeded(card) < 1) return false;

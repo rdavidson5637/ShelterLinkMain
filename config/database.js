@@ -281,11 +281,6 @@ async function applyRole(client, sql) {
   await client.query(`SET LOCAL ROLE ${role}`);
 }
 
-// Backward-compatible name used by older tests and comments.
-async function applyTenant(client, sql) {
-  return applyRole(client, sql);
-}
-
 async function runOn(querier, sql, params) {
   assertTenantContext(sql);
   const translated = translatePlaceholders(sql, params);
