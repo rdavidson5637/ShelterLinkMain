@@ -4,7 +4,7 @@
  * Modal text ≥ 16px, buttons ≥ 48px, labelled actions (no icon-only controls).
  */
 
-import { formatStamp } from '../utils/dateFormat.js';
+import { formatStamp, parseShiftDate } from '../utils/dateFormat.js';
 import { trapTabKey } from '../utils/focusTrap.js';
 
 const PROFILE_URL = '/pages/volunteer/complete-profile.html';
@@ -260,11 +260,20 @@ export function showOpportunityModal(opportunity, options = {}) {
   let actionButton;
   const unqualified = Array.isArray(missingQualifications) && missingQualifications.length > 0;
 
+  const endsAt = parseShiftDate(opportunity.end_date);
+  const finished = Boolean(endsAt) && endsAt <= new Date();
+
   if (hasApplied) {
     actionButton = document.createElement('button');
     actionButton.type = 'button';
     actionButton.className = 'opportunity-modal-btn opportunity-modal-btn-disabled';
     actionButton.textContent = 'Already Applied';
+    actionButton.disabled = true;
+  } else if (finished) {
+    actionButton = document.createElement('button');
+    actionButton.type = 'button';
+    actionButton.className = 'opportunity-modal-btn opportunity-modal-btn-disabled';
+    actionButton.textContent = 'This shift has finished';
     actionButton.disabled = true;
   } else if (!profileApproved) {
     actionButton = document.createElement('a');

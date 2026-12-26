@@ -154,6 +154,10 @@ async function applyForOpportunity(req, res) {
       return res.status(404).json({ error: 'Opportunity not found' });
     }
 
+    if (Opportunity.hasFinished(opportunity)) {
+      return res.status(400).json({ error: 'This shift has already finished.' });
+    }
+
     // SL-LATER-30: no new bookings on a day the shelter is closed.
     const [closedCheck] = await markClosedShifts([opportunity]);
     if (closedCheck && closedCheck.closed_reason) {

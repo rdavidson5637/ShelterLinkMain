@@ -484,7 +484,8 @@ test('pages: public board and browse load closures; admin page uses ruled tables
   assert.doesNotMatch(block, /gradient|box-shadow|border-radius/);
 });
 
-test('a volunteer cannot book a shift that falls on a closed day', async () => {
+test('a volunteer cannot book a shift that falls on a closed day', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-04T12:00:00Z') });
   const appCtrl = require('../controllers/applicationController');
   closureWorld({
     closures: [CHRISTMAS],

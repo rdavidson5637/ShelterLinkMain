@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { shiftInstant } = require('../utils/shelterTime');
+const { shiftInstant, todayIso } = require('../utils/shelterTime');
 const { pool } = require('../config/database');
 
 const TABLE = 'opportunities';
@@ -311,7 +311,7 @@ async function createWithRecurrence(opportunityData = {}) {
 
 async function findAll(filters = {}) {
   try {
-    const { status, start_date_from: startDateFrom } = filters;
+    const { status, start_date_from: startDateFrom, or_applied_by: orAppliedBy } = filters;
     const whereClauses = [];
     const params = [];
 
@@ -320,7 +320,12 @@ async function findAll(filters = {}) {
       params.push(status);
     }
 
-    if (startDateFrom) {
+    if (startDateFrom && orAppliedBy) {
+      whereClauses.push(`(start_date >= ? OR start_date IS NULL OR EXISTS (
+        SELECT 1 FROM applications mine
+         WHERE mine.opportunity_id = ${TABLE}.opportunity_id AND mine.user_id = ?))`);
+      params.push(startDateFrom, orAppliedBy);
+    } else if (startDateFrom) {
       whereClauses.push('start_date >= ?');
       params.push(startDateFrom);
     }
@@ -632,6 +637,17 @@ function isUnderstaffed(opportunity) {
   return filled < max;
 }
 
+/**
+ * True once a shift is over, so it can no longer be booked. With no end time it
+ * lasts until the end of its day. Shifts keep the status 'open' after they end.
+ */
+function hasFinished(opportunity, now = new Date()) {
+  const end = shiftInstant(opportunity?.end_date);
+  if (end) return end <= now;
+  const start = shiftInstant(opportunity?.start_date);
+  return Boolean(start) && todayIso(start) < todayIso(now);
+}
+
 function isUpcoming(opportunity, now = new Date()) {
   if (!opportunity) return false;
   const end = opportunity.end_date || opportunity.start_date;
@@ -712,6 +728,7 @@ module.exports = {
   filterUrgentCoverRecipients,
   isUnderstaffed,
   isUpcoming,
+  hasFinished,
   canReflagUrgent,
   flagUrgent,
   flagUrgentIfAllowed,

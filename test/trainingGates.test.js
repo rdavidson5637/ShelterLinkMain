@@ -340,7 +340,8 @@ function makeRes() {
   return res;
 }
 
-test('manager view and booking agree on who is blocked from which shift', async () => {
+test('manager view and booking agree on who is blocked from which shift', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-04T12:00:00Z') });
   mock.setHandler(async (sql, params) => handler(sql, params));
   writes.length = 0;
 
