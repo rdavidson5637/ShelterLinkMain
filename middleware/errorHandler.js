@@ -1,3 +1,5 @@
+const { redact } = require('../utils/logger');
+
 function resolveStatusCode(err) {
   if (!err) return 500;
 
@@ -47,15 +49,14 @@ function errorHandler(err, req, res, next) {
   const isProduction = process.env.NODE_ENV === 'production';
   const status = resolveStatusCode(err);
   const requestId = req && req.id ? req.id : null;
-  const logged = String(err?.message || err?.type || 'error').replace(
-    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,
-    '[email]'
-  );
+  const line = `[ErrorHandler] ${status} ${requestId || '-'}`;
 
-  if (isProduction) {
-    console.error(`[ErrorHandler] ${status} ${requestId || '-'} ${logged}`);
+  if (status >= 500) {
+    // The error itself, so the log has the stack. Emails are redacted there.
+    console.error(line, err);
   } else {
-    console.error(`[ErrorHandler] ${status} ${requestId || '-'}`, err);
+    // The caller's mistake, or a bot looking for files. Not a fault here.
+    console.info(line, redact(err?.message || err?.type || 'error'));
   }
 
   return res.status(status).json({

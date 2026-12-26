@@ -22,9 +22,11 @@ const {
 } = require('./utils/sessionCookie');
 const { securityHeaders, permissionsPolicy } = require('./utils/securityHeaders');
 const { buildServiceWorker, getSwVersion } = require('./utils/serviceWorker');
+const { bindRequest, installLogger, logServerErrors } = require('./utils/logger');
 const { logPendingMigrations } = require('./utils/pendingMigrations');
 
 dotenv.config();
+installLogger();
 validateEnv();
 logStartupWarnings();
 
@@ -35,6 +37,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Request-Id', id);
   next();
 });
+app.use(logServerErrors);
 app.set('etag', false);
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
@@ -148,6 +151,7 @@ app.use(session({
 // Only opted-in volunteer sessions may outlive the 1-hour default.
 app.use(enforceSessionLifetime);
 
+app.use(bindRequest);
 // Sanitize incoming request input before route controllers.
 app.use(sanitizeInput);
 app.use('/api', apiLimiter);
@@ -409,11 +413,10 @@ function shutdown(signal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('unhandledRejection', (reason) => {
-  const message = reason && reason.message ? reason.message : 'unhandled rejection';
-  console.error('[process] unhandledRejection:', String(message).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]'));
+  console.error('[process] unhandledRejection:', reason);
 });
 process.on('uncaughtException', (err) => {
-  console.error('[process] uncaughtException:', err && err.message ? err.message : 'uncaught exception');
+  console.error('[process] uncaughtException:', err);
   shutdown('uncaughtException');
 });
 

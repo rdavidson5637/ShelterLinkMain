@@ -17,8 +17,20 @@ function isEmailConfigured(env = process.env) {
   return !(isBlank(env.EMAIL_FROM) && isBlank(env.EMAIL_USER));
 }
 
+const noted = new Set();
+
 /**
- * For jobs that only send email. Logs ONE line, records the run, and returns
+ * Say once per start that a job has no email. The jobs run hourly, and the
+ * same line every hour buries real errors. Every skip is still in job_runs.
+ */
+function noteEmailOff(jobName, text) {
+  if (noted.has(jobName)) return;
+  noted.add(jobName);
+  console.warn(`[Job:${jobName}] ${text}`);
+}
+
+/**
+ * For jobs that only send email. Logs one line per start, records the run, and returns
  * a result the caller can return straight away. Returns null when email is
  * configured and the job should carry on.
  *
@@ -27,7 +39,7 @@ function isEmailConfigured(env = process.env) {
  */
 async function skipJobIfEmailUnconfigured(jobName, recordJobRun) {
   if (isEmailConfigured()) return null;
-  console.warn(`[Job:${jobName}] skipped: email not configured`);
+  noteEmailOff(jobName, 'skipped: email not configured');
   try {
     await recordJobRun(jobName, 'ok', 'skipped:email_not_configured');
   } catch (logError) {
@@ -38,5 +50,7 @@ async function skipJobIfEmailUnconfigured(jobName, recordJobRun) {
 
 module.exports = {
   isEmailConfigured,
+  noteEmailOff,
+  resetEmailNotesForTests: () => noted.clear(),
   skipJobIfEmailUnconfigured,
 };
