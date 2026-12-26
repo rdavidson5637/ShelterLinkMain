@@ -354,6 +354,19 @@ async function updateOpportunity(req, res) {
       return res.status(404).json({ error: 'Opportunity not found' });
     }
 
+    for (const [field, label] of [['title', 'a title'], ['start_date', 'a start date'], ['end_date', 'an end date']]) {
+      if (field in req.body && !String(req.body[field] ?? '').trim() && existing[field]) {
+        return res.status(400).json({ error: `Enter ${label}.` });
+      }
+    }
+    if (req.body.start_date || req.body.end_date) {
+      const startsAt = new Date(req.body.start_date || existing.start_date);
+      const endsAt = new Date(req.body.end_date || existing.end_date);
+      if (startsAt > endsAt) {
+        return res.status(400).json({ error: 'End date must be on or after start date' });
+      }
+    }
+
     // Moving a shift onto a closed day is refused like creating one there.
     if (
       req.body.start_date
@@ -367,6 +380,8 @@ async function updateOpportunity(req, res) {
 
     const previousMax = Number(existing.max_volunteers);
     const updateBody = { ...(req.body || {}) };
+    // An emptied box keeps the current cutoff.
+    if (updateBody.cancellation_cutoff_hours === null) delete updateBody.cancellation_cutoff_hours;
     if (
       Object.prototype.hasOwnProperty.call(updateBody, 'required_background_check_type') ||
       Object.prototype.hasOwnProperty.call(updateBody, 'requiredBackgroundCheckType')

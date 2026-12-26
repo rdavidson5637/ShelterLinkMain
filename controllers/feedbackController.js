@@ -1,5 +1,6 @@
 'use strict';
 
+const { isDuplicate } = require('../utils/dbErrors');
 const Application = require('../models/Application');
 const ShiftFeedback = require('../models/ShiftFeedback');
 const {
@@ -122,7 +123,7 @@ async function submitFeedback(req, res) {
         flagConcern: wantFlag,
       });
     } catch (error) {
-      if (error && (error.code === 'ER_DUP_ENTRY' || /Duplicate/i.test(error.message))) {
+      if (isDuplicate(error)) {
         return res.status(409).json({ error: 'Feedback already submitted for this shift' });
       }
       throw error;
@@ -259,6 +260,12 @@ async function listFeedback(req, res) {
       minRating: req.query.minRating,
       maxRating: req.query.maxRating,
     };
+
+    for (const rating of [filters.minRating, filters.maxRating]) {
+      if (rating != null && rating !== '' && !/^[1-5]$/.test(String(rating))) {
+        return res.status(400).json({ error: 'Ratings go from 1 to 5' });
+      }
+    }
 
     const items = await ShiftFeedback.findAll(filters);
     // Averages use the unfiltered set for overall/per-opportunity stats when no opportunity filter,
