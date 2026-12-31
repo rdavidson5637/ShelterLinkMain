@@ -137,6 +137,7 @@ async function applySchema(admin) {
   await admin.query('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE session TO shelterlink_tenant');
   await admin.query('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO shelterlink_tenant');
   await applySql(admin, read('062_app_roles_no_bypass.pg.sql'));
+  await applySql(admin, read('079_close_direct_table_access.pg.sql'));
 }
 
 function request(port, method, urlPath, { json, cookie } = {}) {

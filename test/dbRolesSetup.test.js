@@ -117,6 +117,16 @@ test('db:reset creates the app roles and the pool can run a query; migrate after
 
     await withClient(TARGET, async (c) => { await assertAppRoles(c); });
 
+    // A table without row level security can be reached through Supabase's own
+    // web API. A new table that forgets it fails here (SL-PROD-02).
+    await withClient(TARGET, async (c) => {
+      const { rows: open } = await c.query(
+        `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+            AND relkind IN ('r', 'p') AND NOT relrowsecurity ORDER BY relname`
+      );
+      assert.deepEqual(open.map((r) => r.relname), [], 'tables without row level security');
+    });
+
     // The boot-time check: pool.query runs BEGIN + SET LOCAL ROLE
     // shelterlink_app (config/database.js testConnection does the same).
     // Before SL-FIX-14 this failed with role "shelterlink_app" does not exist.
