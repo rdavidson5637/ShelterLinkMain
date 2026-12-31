@@ -117,6 +117,8 @@ traversal surface. See `docs/OBJECT-STORAGE.md`.
 
 ## 11) Backups
 
+- Once `BACKUP_STORAGE_*` is set, an AES-256-GCM copy goes to a separate bucket
+  every night. The bucket never holds plain text.
 - `npm run backup` writes an AES-256-GCM file and refuses to write a plaintext
   dump. Set `BACKUP_ENCRYPTION_KEY`. Restore steps and the outstanding drill
   are in `docs/BACKUP-RESTORE.md`.
