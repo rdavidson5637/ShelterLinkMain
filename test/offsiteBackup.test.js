@@ -7,6 +7,7 @@ const zlib = require('zlib');
 require('./helpers/mockDb');
 const { spawnLiveRun } = require('./helpers/liveDb');
 const { fetchLatest, missingSettings, slotsFor, storeBackup } = require('../utils/backupStore');
+const { portableDump } = require('../utils/backupDump');
 const { runOffsiteBackup } = require('../jobs/offsiteBackup');
 const { localParts } = require('../scripts/backup-drill');
 
@@ -33,6 +34,23 @@ function fakeBucket() {
 test('a backup taken from the database restores with every row, on a real Postgres',
   { timeout: 120000 },
   (t) => spawnLiveRun(t, path.join(__dirname, 'offsiteBackup.run.js')));
+
+test('changes only the lines that stop a restore, and never a row', async () => {
+  const counts = {};
+  const filter = portableDump(["o'dd"], counts);
+  const out = [];
+  filter.on('data', (chunk) => out.push(chunk));
+  const rows = 'COPY public.notes (id, body) FROM stdin;\nSET transaction_timeout = 0;\nCREATE SCHEMA public;\n\\.\n';
+  // One byte at a time: a line can be split across chunks anywhere.
+  for (const byte of Buffer.from(`SET transaction_timeout = 0;\nCREATE SCHEMA public;\n${rows}ALTER DEFAULT PRIVILEGES FOR ROLE x;\nend`)) {
+    filter.write(Buffer.from([byte]));
+  }
+  await new Promise((resolve) => { filter.on('end', resolve); filter.end(); });
+  const [prelude, ...rest] = Buffer.concat(out).toString().split('\n');
+  assert.match(prelude, /CREATE ROLE %I NOLOGIN', 'o''dd'/);
+  assert.equal(rest.join('\n'), `CREATE SCHEMA IF NOT EXISTS public;\n${rows}end`);
+  assert.deepEqual(counts, { notes: 2 });
+});
 
 test('off until every setting is there, and says which is missing', async () => {
   assert.deepEqual(missingSettings(ENV), []);

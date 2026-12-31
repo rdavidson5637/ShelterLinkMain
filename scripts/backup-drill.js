@@ -63,8 +63,14 @@ async function drill({ gzipped, url = DEFAULT_URL, log = console.log }) {
       const result = spawnSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', '-'], {
         env, input: sql, encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'],
       });
-      if (result.error) throw result.error;
-      if (result.status !== 0) throw new Error(`Restore stopped: ${result.stderr.trim().slice(0, 1000)}`);
+      // psql stopping early also breaks the pipe, so say what psql said first.
+      if (result.status !== 0 && result.stderr) {
+        throw new Error(`Restore stopped: ${result.stderr.trim().slice(0, 1000)}`);
+      }
+      if (result.error) {
+        throw result.error.code === 'ENOENT' ? new Error('psql is not installed here') : result.error;
+      }
+      if (result.status !== 0) throw new Error(`Restore stopped: psql exited with ${result.status}`);
     });
     const seconds = Math.round((Date.now() - started) / 100) / 10;
     const wrong = [];

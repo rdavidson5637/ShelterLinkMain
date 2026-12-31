@@ -75,6 +75,8 @@ async function withPgEnv(parts, fn, base = process.env) {
  * - `CREATE SCHEMA public` fails on any normal database, which has one.
  * - Default privileges belong to the host's own roles, and a new Supabase
  *   project refuses them. They only affect tables made later.
+ * - pg_dump 17 and newer sets transaction_timeout, which Postgres 16 and older
+ *   do not know.
  *
  * Rows are never touched: nothing between COPY and \. is changed.
  */
@@ -107,6 +109,7 @@ function portableDump(roles, counts) {
     }
     if (text === 'CREATE SCHEMA public;\n') return Buffer.from('CREATE SCHEMA IF NOT EXISTS public;\n');
     if (text.startsWith('ALTER DEFAULT PRIVILEGES ')) return null;
+    if (text === 'SET transaction_timeout = 0;\n') return null;
     return buf;
   }
 
