@@ -135,10 +135,23 @@ async function findPending() {
         u.name,
         u.email,
         o.title AS opportunity_title,
-        o.location AS opportunity_location
+        o.location AS opportunity_location,
+        same.approved_hours AS same_shift_approved_hours,
+        same.waiting AS same_shift_waiting
       FROM ${TABLE} vh
       LEFT JOIN users u ON u.user_id = vh.user_id
       LEFT JOIN opportunities o ON o.opportunity_id = vh.opportunity_id
+      -- Anything else this person has down for the same shift on the same day,
+      -- so staff can see when approving would count it twice.
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(SUM(other.hours) FILTER (WHERE other.approved = 1), 0)::float AS approved_hours,
+               COUNT(*) FILTER (WHERE other.approved = 0) AS waiting
+          FROM ${TABLE} other
+         WHERE other.user_id = vh.user_id
+           AND other.opportunity_id = vh.opportunity_id
+           AND other.date = vh.date
+           AND other.record_id <> vh.record_id
+      ) same ON TRUE
       WHERE vh.approved = 0
       ORDER BY vh.date ASC
     `;
