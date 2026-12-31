@@ -91,6 +91,14 @@ function removeRow(hoursId) {
   }
 }
 
+/** What else is down for this shift on this day, or '' when nothing is. */
+function doubleCountNote(entry) {
+  const approved = Number(entry.same_shift_approved_hours) || 0;
+  if (approved > 0) return `Already has ${approved} approved for this shift`;
+  if (Number(entry.same_shift_waiting) > 0) return 'Logged more than once for this shift';
+  return '';
+}
+
 function renderTable() {
   if (!hoursTableBody) return;
 
@@ -135,13 +143,24 @@ function renderTable() {
       mark.style.cssText = 'font-size:var(--text-xs);color:#1565c0;';
       hoursTd.appendChild(mark);
     }
+    const note = doubleCountNote(entry);
+    if (note) {
+      const warning = document.createElement('div');
+      warning.textContent = note;
+      warning.style.cssText = 'font-size:var(--text-xs);color:var(--danger);';
+      hoursTd.appendChild(warning);
+    }
 
     const actionsTd = document.createElement('td');
     const approveBtn = document.createElement('button');
     approveBtn.type = 'button';
     approveBtn.textContent = entry.verified_by_checkin ? 'Fast-approve' : 'Approve';
     approveBtn.classList.add('contrast', 'button-small');
-    approveBtn.addEventListener('click', () => handleApprove(entry.id));
+    approveBtn.addEventListener('click', () => {
+      const doubledUp = doubleCountNote(entry);
+      if (doubledUp && !confirm(`${doubledUp}. Approve these ${entry.hours} hours as well?`)) return;
+      handleApprove(entry.id);
+    });
     actionsTd.appendChild(approveBtn);
 
     tr.appendChild(checkboxTd);
@@ -199,7 +218,12 @@ async function handleBulkApprove() {
     return;
   }
 
-  if (!confirm(`Approve ${selectedIds.length} hour entry/entries?`)) {
+  const doubled = pendingHours.filter((h) => selectedIds.includes(Number(h.id)) && doubleCountNote(h)).length;
+  const question = selectedIds.length === 1 ? 'Approve 1 entry?' : `Approve ${selectedIds.length} entries?`;
+  const warning = doubled
+    ? `\n\n${doubled === 1 ? '1 of them may count' : `${doubled} of them may count`} the same shift twice. Look for the red note.`
+    : '';
+  if (!confirm(question + warning)) {
     return;
   }
 
