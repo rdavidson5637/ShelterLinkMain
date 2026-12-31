@@ -17,7 +17,9 @@ async function getVapidPublicKey(req, res) {
   try {
     const key = pushService.getPublicKey();
     if (!key) {
-      return res.status(503).json({ error: 'Web push is not configured', configured: false });
+      // Not a fault: the shelter has not turned push on. A 5xx here logs an
+      // error each time and would hide real ones.
+      return res.status(200).json({ error: 'Web push is not configured', configured: false });
     }
     return res.status(200).json({ publicKey: key, configured: true });
   } catch (error) {
