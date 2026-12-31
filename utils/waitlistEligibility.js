@@ -9,6 +9,8 @@
 async function isEligibleForWaitlistOffer(userId, opportunity) {
   if (!userId || !opportunity) return { ok: false, reason: 'missing' };
 
+  if (require('../models/Opportunity').hasFinished(opportunity)) return { ok: false, reason: 'finished' };
+
   const VolunteerProfile = require('../models/VolunteerProfile');
   const Qualification = require('../models/Qualification');
   const Animal = require('../models/Animal');

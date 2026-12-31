@@ -121,6 +121,10 @@ async function createGroupBookingInShelter(req, res) {
       return res.status(404).json({ error: 'Opportunity not found or not open' });
     }
 
+    if (Opportunity.hasFinished(opportunity)) {
+      return res.status(400).json({ error: 'This shift has already finished.' });
+    }
+
     const maxVolunteers = Number(opportunity.max_volunteers);
     if (Number.isFinite(maxVolunteers) && maxVolunteers > 0) {
       const current = await Opportunity.getCurrentCapacity(opportunityId);

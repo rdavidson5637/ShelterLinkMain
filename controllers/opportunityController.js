@@ -1,3 +1,4 @@
+const { todayIso } = require('../utils/shelterTime');
 const Opportunity = require('../models/Opportunity');
 const { excludeTestOpportunities, isTestOrE2EOpportunity } = require('../utils/testOpportunityGuard');
 const Application = require('../models/Application');
@@ -276,6 +277,10 @@ async function getAllOpportunities(req, res) {
 
   if (!isStaffOrAdmin(req)) {
     filters.status = 'open';
+    // Two months of past shifts, plus any older one they signed up for. Without
+    // a limit a volunteer's phone downloads every shift the shelter ever ran.
+    filters.start_date_from = `${todayIso(new Date(Date.now() - 62 * 24 * 60 * 60 * 1000))} 00:00:00`;
+    filters.or_applied_by = req.session.userId;
   } else if (requestedStatus) {
     filters.status = requestedStatus;
   }

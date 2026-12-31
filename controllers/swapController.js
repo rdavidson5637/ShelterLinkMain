@@ -206,6 +206,10 @@ async function assertClaimerEligible(userId, opportunityId) {
     return { error: 'Your profile must be approved before claiming a shift.', status: 403 };
   }
 
+  if (Opportunity.hasFinished(await Opportunity.findById(opportunityId))) {
+    return { error: 'This shift has already finished.', status: 400 };
+  }
+
   const pendingWaivers = await Waiver.findPendingForUser(userId);
   if (pendingWaivers.length) {
     const titles = pendingWaivers.map((w) => w.title).join(', ');
