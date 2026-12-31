@@ -103,6 +103,7 @@ async function run() {
     await applySql(pgPool, loadSql('043_training_modules.pg.sql'));
     await applySql(pgPool, loadSql('044_booking_policy.pg.sql'));
     await applySql(pgPool, loadSql('046_rate_limit_job_dedupe.pg.sql'));
+    await applySql(pgPool, loadSql('047_mileage_claims.pg.sql'));
     await applySql(pgPool, loadSql('048_memberships.pg.sql'));
     await applySql(pgPool, loadSql('049_shelter_logo_storage.pg.sql'));
     await applySql(pgPool, loadSql('050_newsletter_marketing_consent.pg.sql'));
@@ -138,6 +139,7 @@ async function run() {
     await applySql(pgPool, loadSql('076_volunteer_reference_nominations.pg.sql'));
     await applySql(pgPool, loadSql('077_foster_homes.pg.sql'));
     await applySql(pgPool, loadSql('078_volunteer_feedback_checkins.pg.sql'));
+    await applySql(pgPool, loadSql('079_close_direct_table_access.pg.sql'));
     console.log('  ✓ Shelter tenancy applied.');
 
     console.log('→ Applying shelter application indexes...');

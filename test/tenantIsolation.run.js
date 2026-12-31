@@ -176,6 +176,7 @@ async function applySchema(admin) {
   await applySql(admin, tenancy);
   await applySql(admin, selfServe);
   await applySql(admin, appRoles);
+  await applySql(admin, fs.readFileSync(path.join(ROOT, 'database', '079_close_direct_table_access.pg.sql'), 'utf8'));
   await applySql(admin, volunteerShiftNotes);
 }
 
