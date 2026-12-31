@@ -10,6 +10,7 @@ const { runWaitlistOffers } = require('./waitlistOffers');
 const { runDataRetentionJob } = require('./dataRetention');
 const { runFeedbackRequests } = require('./feedbackRequests');
 const { runDbKeepAlive } = require('./dbKeepAlive');
+const { runOffsiteBackup } = require('./offsiteBackup');
 const { runMessageDigest } = require('./messageDigest');
 const { runBackgroundCheckExpiry } = require('./backgroundCheckExpiry');
 const { runResetTokenCleanup } = require('./resetTokenCleanup');
@@ -64,6 +65,8 @@ function registerAllJobs() {
   scheduler.registerJob('dataRetention', '30 3 * * *', () => forEachShelter(() => runDataRetentionJob(), HOUSEKEEPING));
   // Daily: keep a paused-after-inactivity Supabase project awake (app host must be always-on).
   scheduler.registerJob('dbKeepAlive', '0 6 * * *', () => runDbKeepAlive());
+  // Daily: encrypted copy of the database to the backup bucket. Before the 03:30 retention run.
+  scheduler.registerJob('offsiteBackup', '40 2 * * *', () => runOffsiteBackup());
   // Daily: top up recurring weekly shift patterns up to 8 weeks ahead, skipping closures.
   scheduler.registerJob('recurringShiftPatterns', '10 2 * * *', () =>
     forEachShelter(() => runRecurringShiftPatterns())

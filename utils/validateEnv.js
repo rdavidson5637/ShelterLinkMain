@@ -2,6 +2,7 @@
 
 const { isEmailConfigured } = require('./emailConfig');
 const { readConfig } = require('./objectStorage');
+const { missingSettings: missingBackupSettings } = require('./backupStore');
 
 const WEAK_PATTERN = /change_me|replace_me|shelterlink-admin|\bdemo\b|changeme/i;
 
@@ -65,6 +66,10 @@ function collectProductionWarnings() {
   }
   if (isWeakSecret(process.env.BACKUP_ENCRYPTION_KEY, { minLength: 16 })) {
     warnings.push('BACKUP_ENCRYPTION_KEY is missing or shorter than 16 characters: npm run backup will refuse to run');
+  }
+  const backupMissing = missingBackupSettings();
+  if (backupMissing.length) {
+    warnings.push(`Nightly off-site backup is off until these are set: ${backupMissing.join(', ')}`);
   }
   if (isBlank(process.env.SHELTER_TIMEZONE)) {
     warnings.push('SHELTER_TIMEZONE is not set: scheduled jobs use Europe/London');

@@ -97,12 +97,10 @@ CONFIRM_LIVE_SHELTER=yes ADMIN_INITIAL_PASSWORD='a-long-password' npm run create
 
 - Point UptimeRobot (or the host health check) at `GET /healthz`.
   It returns `200 { "db": true }` or `503 { "db": false }`.
-- Cron on the host: `npm run backup` daily. The script refuses to run without
-  `BACKUP_ENCRYPTION_KEY` (at least 16 characters) and writes
-  `backups/shelterlink-YYYY-MM-DD.sql.gz.enc`. It does not leave a plaintext
-  dump. Files in that folder older than 14 days are pruned. Copy each file
-  off the server. `pg_dump` must be available. The Dockerfile installs
-  `postgresql-client`.
+- Nightly off-site backup: set `BACKUP_ENCRYPTION_KEY` and the four
+  `BACKUP_STORAGE_*` variables. The app then sends an encrypted copy to that
+  bucket at 02:40. `npm run backup:drill` on your own computer proves it
+  restores. See `docs/runbooks/backup-and-restore.md`.
 - Before an existing database gets `034_users_email_lower_unique.pg.sql`,
   take that backup and run `BACKUP_CONFIRMED=yes npm run migrate`. A fresh
   `node scripts/setup-db.js --no-seed` already includes the index and then

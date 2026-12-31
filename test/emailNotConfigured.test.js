@@ -154,16 +154,18 @@ test('production startup warnings list missing optional integrations', () => {
       VAPID_PRIVATE_KEY: undefined,
       SHELTER_EMERGENCY_PHONE: undefined,
       BACKUP_ENCRYPTION_KEY: undefined,
+      BACKUP_STORAGE_BUCKET: undefined,
       SHELTER_TIMEZONE: undefined,
     },
     () => {
       const warnings = collectProductionWarnings();
-      assert.equal(warnings.length, 5);
+      assert.equal(warnings.length, 6);
       assert.match(warnings[0], /Email is not configured/);
       assert.match(warnings[1], /Web push is not configured/);
       assert.match(warnings[2], /SHELTER_EMERGENCY_PHONE/);
       assert.match(warnings[3], /BACKUP_ENCRYPTION_KEY/);
-      assert.match(warnings[4], /SHELTER_TIMEZONE/);
+      assert.match(warnings[4], /Nightly off-site backup is off .*BACKUP_STORAGE_BUCKET/);
+      assert.match(warnings[5], /SHELTER_TIMEZONE/);
     }
   );
 });
@@ -178,6 +180,10 @@ test('production startup warnings are empty when everything is set, and silent o
       WEB_PUSH_VAPID_PRIVATE_KEY: 'priv',
       SHELTER_EMERGENCY_PHONE: '028 0000 0000',
       BACKUP_ENCRYPTION_KEY: 'backup-key-at-least-16',
+      BACKUP_STORAGE_ENDPOINT: 'https://backups.example.test',
+      BACKUP_STORAGE_BUCKET: 'backups',
+      BACKUP_STORAGE_ACCESS_KEY_ID: 'id',
+      BACKUP_STORAGE_SECRET_ACCESS_KEY: 'not-real',
       SHELTER_TIMEZONE: 'Europe/London',
     },
     () => assert.deepEqual(collectProductionWarnings(), [])
