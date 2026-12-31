@@ -163,6 +163,7 @@ test('preview lists only this shelter\'s inactive volunteers', async () => {
         },
       ]];
     }
+    if (/FROM session/i.test(sql)) return [[]];
     throw new Error(`unexpected query: ${sql}`);
   });
 

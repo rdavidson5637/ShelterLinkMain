@@ -4,6 +4,7 @@ const { hashPassword } = require('../utils/password');
 const { pool } = require('../config/database');
 const { destroyUserSessions } = require('../utils/sessionCookie');
 const { cutoffFrom } = require('../config/retention');
+const { SHELTER_NOW_SQL } = require('../utils/shelterTime');
 const { currentShelterId } = require('../utils/shelterContext');
 const UserDocument = require('./UserDocument');
 
@@ -241,6 +242,28 @@ async function buildVolunteerExport(userId) {
     [id]
   );
 
+  const [shiftFeedback] = await pool.execute(
+    `SELECT f.id, f.application_id, f.rating, f.comment, f.created_at
+     FROM shift_feedback f
+     INNER JOIN applications a ON a.application_id = f.application_id
+     WHERE a.user_id = ?
+     ORDER BY f.id`,
+    [id]
+  );
+  const [eventSignups] = await pool.execute(
+    `SELECT s.id, s.event_id, e.title, e.event_date, s.signed_up_at, s.cancelled_at
+     FROM shelter_event_signups s
+     LEFT JOIN shelter_events e ON e.id = s.event_id
+     WHERE s.user_id = ?
+     ORDER BY s.id`,
+    [id]
+  );
+  const [certificates] = await pool.execute(
+    `SELECT id, code, issued_at, hours_at_issue, shifts_at_issue
+     FROM certificates WHERE user_id = ? ORDER BY id`,
+    [id]
+  );
+
   const hoursTotal = hours
     .filter((h) => Number(h.approved) === 1)
     .reduce((sum, h) => sum + Number(h.hours || 0), 0);
@@ -271,7 +294,77 @@ async function buildVolunteerExport(userId) {
     mileage_claims: mileageClaims,
     memberships,
     usual_availability: usualAvailability,
+    shift_feedback: shiftFeedback,
+    event_signups: eventSignups,
+    certificates,
   };
+}
+
+/**
+ * Give up everything an erased volunteer was still down to do, so nobody is
+ * relying on an "Anonymised User" turning up. Past shifts stay as history.
+ * Returns the shifts that now have a place free.
+ */
+async function releaseCommitments(conn, userId) {
+  const [held] = await conn.execute(
+    `SELECT a.application_id, a.opportunity_id, a.status
+       FROM applications a
+       INNER JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+      WHERE a.user_id = ?
+        AND a.status IN ('pending', 'accepted', 'approved', 'waitlisted')
+        AND o.start_date > ${SHELTER_NOW_SQL}`,
+    [userId]
+  );
+  for (const { application_id: applicationId } of held) {
+    await conn.execute(`UPDATE applications SET status = 'cancelled' WHERE application_id = ?`, [applicationId]);
+    await conn.execute(
+      `UPDATE swap_requests SET status = 'cancelled' WHERE application_id = ? AND status = 'open'`,
+      [applicationId]
+    );
+  }
+  await conn.execute('DELETE FROM waitlist_offers WHERE user_id = ?', [userId]);
+  await conn.execute('DELETE FROM opportunity_match_queue WHERE user_id = ?', [userId]);
+  await conn.execute('DELETE FROM trusted_volunteers WHERE user_id = ?', [userId]);
+  await conn.execute('DELETE FROM thread_participants WHERE user_id = ?', [userId]);
+  await conn.execute(
+    `UPDATE shelter_event_signups s SET cancelled_at = NOW()
+       FROM shelter_events e
+      WHERE e.id = s.event_id AND s.user_id = ? AND s.cancelled_at IS NULL
+        AND e.event_date >= CAST(${SHELTER_NOW_SQL} AS date)`,
+    [userId]
+  );
+  const [legs] = await conn.execute(
+    'SELECT id, run_id FROM transport_legs WHERE claimed_by = ? AND completed_at IS NULL',
+    [userId]
+  );
+  const { refreshRunStatus } = require('./Transport');
+  for (const leg of legs) {
+    await conn.execute('UPDATE transport_legs SET claimed_by = NULL, claimed_at = NULL WHERE id = ?', [leg.id]);
+    await refreshRunStatus(leg.run_id, conn);
+  }
+  return held
+    .filter((row) => ['accepted', 'approved'].includes(row.status))
+    .map((row) => row.opportunity_id);
+}
+
+/** Offer each freed place to the next person waiting. Never undoes the erase. */
+async function offerFreedPlaces(opportunityIds) {
+  const { fillFromWaitlist } = require('../utils/waitlistOffers');
+  for (const opportunityId of opportunityIds) {
+    try {
+      await fillFromWaitlist(opportunityId);
+    } catch (error) {
+      console.error('[Gdpr] waitlist offer after erase failed:', error.message);
+    }
+  }
+}
+
+/** Volunteers with a live session. A session renews itself, so last_login can be old. */
+async function signedInUserIds() {
+  const [rows] = await pool.execute(
+    `SELECT DISTINCT sess->>'userId' AS user_id FROM session WHERE expire > NOW()`
+  );
+  return new Set(rows.map((row) => Number(row.user_id)));
 }
 
 /**
@@ -301,6 +394,17 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
     if (user.anonymised_at) {
       await conn.rollback();
       return { user_id: id, already_anonymised: true, email: user.email };
+    }
+
+    // The shelter needs to reach whoever has one of its animals.
+    const [fostering] = await conn.execute(
+      `SELECT id FROM foster_placements WHERE user_id = ? AND status = 'active' LIMIT 1`,
+      [id]
+    );
+    if (fostering.length) {
+      const err = new Error('This volunteer is fostering an animal. End the foster placement first.');
+      err.statusCode = 409;
+      throw err;
     }
 
     // Preserve approved hours totals by leaving volunteer_hours untouched.
@@ -416,6 +520,16 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
       [user.email]
     );
     await conn.execute(
+      `UPDATE applications SET notes = NULL, rejection_reason = NULL WHERE user_id = ?`,
+      [id]
+    );
+    await conn.execute(
+      `UPDATE shift_feedback SET comment = NULL
+        WHERE application_id IN (SELECT application_id FROM applications WHERE user_id = ?)`,
+      [id]
+    );
+    const freedOpportunityIds = await releaseCommitments(conn, id);
+    await conn.execute(
       `UPDATE audit_log
          SET detail_json = NULL
        WHERE user_id = ?
@@ -425,6 +539,7 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
 
     await conn.commit();
     await destroyUserSessions(pool, id);
+    await offerFreedPlaces(freedOpportunityIds);
     return {
       user_id: id,
       already_anonymised: false,
@@ -446,7 +561,10 @@ async function anonymiseUser(userId, { reason = 'gdpr_erasure' } = {}) {
 
 /**
  * Volunteers inactive longer than this shelter's retention_inactive_months.
- * Inactivity = COALESCE(last_login, created_at) older than the threshold.
+ * Active means any of: signed in, signed up for a shift, a shift they were
+ * booked on, hours logged, all more recent than the threshold. Volunteers who
+ * check in at the kiosk, or who stay signed in, have an old last_login, so it
+ * is not enough by itself. Anyone fostering an animal is left alone.
  * Null months means the feature is off for this shelter.
  */
 async function listRetentionCandidates(now = new Date()) {
@@ -463,16 +581,33 @@ async function listRetentionCandidates(now = new Date()) {
     };
   }
   const cutoff = cutoffFrom(now, months, 'months');
-  const [rows] = await pool.execute(
+  const [quiet] = await pool.execute(
     `SELECT user_id, first_name, last_name, name, email, last_login, created_at
        FROM users
       WHERE role = 'volunteer'
         AND shelter_id = ?
         AND anonymised_at IS NULL
         AND COALESCE(last_login, created_at) < ?
+        AND NOT EXISTS (
+          SELECT 1 FROM applications a
+          LEFT JOIN opportunities o ON o.opportunity_id = a.opportunity_id
+          WHERE a.user_id = users.user_id
+            AND (a.applied_at >= ?
+              OR (o.start_date >= ? AND a.status IN ('accepted', 'approved')))
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM volunteer_hours vh
+          WHERE vh.user_id = users.user_id AND vh.date >= ?
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM foster_placements fp
+          WHERE fp.user_id = users.user_id AND fp.status = 'active'
+        )
       ORDER BY user_id ASC`,
-    [shelterId, cutoff]
+    [shelterId, cutoff, cutoff, cutoff, cutoff]
   );
+  const signedIn = quiet.length ? await signedInUserIds() : new Set();
+  const rows = quiet.filter((row) => !signedIn.has(Number(row.user_id)));
   return {
     shelter_id: shelterId,
     retention_inactive_months: months,
