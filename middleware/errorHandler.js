@@ -8,6 +8,9 @@ function resolveStatusCode(err) {
     return err.status;
   }
 
+  // The browser or phone dropped the connection part way through sending.
+  if (String(err.code || '').startsWith('HPE_')) return 400;
+
   const type = String(err.type || '').toLowerCase();
   const name = String(err.name || '').toLowerCase();
 
