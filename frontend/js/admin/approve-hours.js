@@ -148,7 +148,8 @@ function renderTable() {
       const warning = document.createElement('div');
       warning.textContent = note;
       warning.style.cssText = 'font-size:var(--text-xs);color:var(--danger);';
-      hoursTd.appendChild(warning);
+      // Under the name: on a phone the hours column is off the side.
+      nameTd.appendChild(warning);
     }
 
     const actionsTd = document.createElement('td');
