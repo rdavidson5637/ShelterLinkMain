@@ -33,8 +33,8 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           # Node 22 matches the Dockerfile, and its test runner expands the
           # quoted "test/*.test.js" glob itself (Node 20 does not).
