@@ -121,6 +121,7 @@ const { previewImport, runImport, sendInvites } = require('../controllers/volunt
 const { previewMerge, runMerge } = require('../controllers/volunteerMergeController');
 const { MAX_BYTES: IMPORT_MAX_BYTES } = require('../utils/volunteerCsv');
 const { listEmailPreviews } = require('../controllers/emailPreviewController');
+const { createPasswordLink } = require('../controllers/passwordLinkController');
 const { searchStaff } = require('../controllers/staffSearchController');
 const { requireEmailForStaff } = require('../middleware/requireEmail');
 
@@ -206,6 +207,7 @@ router.post(
   runMerge
 );
 router.get('/volunteers/:userId', isAuthenticated, staffOrAdmin, getVolunteerProfile);
+router.post('/volunteers/:userId/password-link', isAuthenticated, adminOnly, messageLimiter, validateBody(bodies.empty), createPasswordLink);
 router.get('/volunteers/:userId/reliability', isAuthenticated, staffOrAdmin, getVolunteerReliability);
 router.get('/volunteers/:userId/milestones', isAuthenticated, staffOrAdmin, getVolunteerMilestones);
 router.get(
