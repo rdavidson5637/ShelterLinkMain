@@ -108,7 +108,7 @@ export async function clearUserCache() {
     if (typeof caches !== 'undefined' && caches.keys) {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((key) => String(key).endsWith('-api')).map((key) => caches.delete(key))
+        keys.map((key) => caches.delete(key))
       );
     }
   } catch (_) {
@@ -121,7 +121,7 @@ function bindConnectivityBanners() {
   const showOffline = () => {
     showBanner({
       id: 'offline',
-      message: "You're offline. Pages you've opened recently still work. Changes won't save until you reconnect.",
+      message: "You're offline. Reconnect to use ShelterLink.",
       tone: 'warning',
     });
   };

@@ -1,4 +1,5 @@
 const DISMISS_KEY = 'sl-install-dismissed';
+const IOS_TIP_KEY = 'sl-ios-install-tip-shown';
 const DISMISS_MS = 30 * 24 * 60 * 60 * 1000;
 
 let deferredPrompt = null;
@@ -92,6 +93,9 @@ export function mountInstallPrompt(container) {
 
   if (platform === 'standalone' || platform === 'other') return;
   if (isDismissed(Date.now(), readDismissed())) return;
+  if (platform === 'ios-safari') {
+    try { if (localStorage.getItem(IOS_TIP_KEY)) return; } catch (_) { /* storage unavailable */ }
+  }
 
   function render() {
     container.replaceChildren();
@@ -124,6 +128,7 @@ export function mountInstallPrompt(container) {
       actions.append(install, later);
       nodes.push(actions);
     } else if (platform === 'ios-safari') {
+      try { localStorage.setItem(IOS_TIP_KEY, '1'); } catch (_) { /* storage unavailable */ }
       const p = document.createElement('p');
       p.append('1. Tap the Share button ');
       p.appendChild(shareIconSvg());
